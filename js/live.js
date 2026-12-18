@@ -64,7 +64,7 @@ export async function forecast(segments) {
 const near2 = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180));
 const ESRI = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
 const DEPT = /\b(Pharmacy|Photo|Vision|Optical|Auto Care|Tire|Bakery|Deli|Garden Center|Fuel|Gas Station|Pickup|Entrance)\b/i;
-const POSTCODE = /^(\d{5}(-\d{4})?|[A-Z]\d[A-Z] ?\d[A-Z]\d)$/; // US ZIP or Canadian postal code
+const POSTCODE = /^(\d{4,6}(-\d{4})?|[A-Z]\d[A-Z] ?\d[A-Z]\d)$/; // ZIP and other number-only postcodes, Canadian postcodes
 
 // "Empire State Building, 350 5th Ave, New York, NY, 10001, USA" -> title, subtitle and a short label.
 export function esriPlace(text) {
