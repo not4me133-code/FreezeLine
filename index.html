@@ -13,6 +13,7 @@
   </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="css/font.css">
@@ -113,7 +114,7 @@
 
   <dialog class="onboard" id="onboard" aria-labelledby="ob-h1">
     <div class="ob-top">
-      <span class="ob-brand"><svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 44 C22 44 26 20 38 20 S50 30 54 30" fill="none" stroke="var(--l0)" stroke-width="7" stroke-linecap="round"/><path d="M30 26 C33 21 36 20 38 20 S46 24 50 28" fill="none" stroke="var(--l2)" stroke-width="7" stroke-linecap="round"/></svg>FreezeLine</span>
+      <span class="ob-brand"><img src="icon.svg" alt="" width="28" height="28">FreezeLine</span>
       <button type="button" class="text-btn" id="ob-skip">Skip</button>
     </div>
     <div class="ob-track" id="ob-track">
@@ -181,7 +182,7 @@
       <li><b class="t0">Low ice risk</b> everything else. Low is not the same as safe.</li>
     </ul>
     <p>The rules follow the FHWA anti-icing manual (pavement temperature lags air temperature), Vaisala road-weather guidance (ice forms when the surface drops below the dew point) and Alaska DOT research (28 to 36°F is the black-ice window). Bridges freeze before the roads around them, so the plow view puts bridges first when times tie.</p>
-    <p>Data: Open-Meteo (CC BY 4.0), routes from OSRM and OpenStreetMap contributors, addresses from Photon, map from OpenFreeMap and OpenMapTiles.</p>
+    <p>Data: Open-Meteo (CC BY 4.0), routes from OSRM and OpenStreetMap contributors, place search from Open-Meteo and Nominatim (OpenStreetMap), map from OpenFreeMap and OpenMapTiles.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
 

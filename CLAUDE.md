@@ -4,7 +4,7 @@ Static web app (no build step, no backend) that forecasts black-ice risk along a
 Hackstead: Winterfest 2026 entry. Deadline Dec 20 2026, 4:00pm EST.
 
 ## Data (all free, no keys)
-- Photon (photon.komoot.io): search-as-you-type place picker (debounced 250 ms, min 3 chars, stale requests aborted), biased toward the other picked place, the device location or the map center. Never guess a place: the user must pick from the list.
+- Place picker: Open-Meteo geocoding for towns as you type (debounced, stale requests aborted); Nominatim for street addresses and places only when the user asks (search row or Enter), max 1 request/second (its policy forbids search-as-you-type). Photon blocks requests from vercel.app sites, so it is not used. Never guess a place: the user picks from the list.
 - OSRM demo server (router.project-osrm.org): route geometry + road names. Max 1 req/s, cache results.
 - Open-Meteo forecast (live) and historical-forecast (Buffalo replay, pre-baked into data/buffalo-2022.json by scripts/bake-buffalo.mjs).
 - Every network call: 8s timeout; on failure show a plain message and offer the Buffalo replay.

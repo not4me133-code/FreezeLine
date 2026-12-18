@@ -63,34 +63,58 @@ export async function forecast(segments) {
   };
 }
 
-export async function reverse({ lat, lon }) {
-  const d = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=en`, 'Address search');
-  const p = d.features?.[0]?.properties;
-  if (!p) return 'Your location';
-  return [p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city, p.city].filter(Boolean).join(', ');
+// ---- Place search ----
+// Towns and cities as you type: Open-Meteo geocoding (free, no key, made for this).
+// Street addresses, schools and businesses on request: OpenStreetMap Nominatim, one search per tap.
+// (Nominatim's policy forbids search-as-you-type, so it only runs when the user asks.)
+
+const near2 = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180));
+
+export async function suggest(query, near, signal) {
+  const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=10&language=en&format=json`, { signal });
+  if (!res.ok) throw new Error('Place search is busy. Try again in a moment.');
+  const d = await res.json();
+  let list = (d.results || []).map((p) => ({
+    lat: p.latitude,
+    lon: p.longitude,
+    title: p.name,
+    subtitle: [p.admin1 !== p.name ? p.admin1 : '', p.country_code !== 'US' ? p.country : ''].filter(Boolean).join(', '),
+    label: [p.name, p.admin1].filter(Boolean).join(', '),
+    pop: p.population || 0,
+  }));
+  // Prefer places near where the user is (or the other picked place), then bigger places.
+  if (near) list.sort((a, b) => (near2(a, near) < 3 ? 0 : 1) - (near2(b, near) < 3 ? 0 : 1) || b.pop - a.pop);
+  return list.slice(0, 5);
 }
 
-// Search-as-you-type suggestions, ranked toward `near` ({ lat, lon }). Returns up to 6 places.
-export async function suggest(query, near, signal) {
-  // Rank toward a known spot; with none, keep results inside the US (incl. Alaska and Hawaii).
-  const bias = near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lon.toFixed(3)}&location_bias_scale=0.4` : '&bbox=-170,18,-65,72';
-  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=8&lang=en${bias}`, { signal });
+let lastNominatim = 0;
+export async function searchAddress(query, near, signal) {
+  // Nominatim asks for at most one request per second.
+  const wait = 1100 - (Date.now() - lastNominatim);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastNominatim = Date.now();
+  const box = near ? `&viewbox=${near.lon - 1.5},${near.lat + 1},${near.lon + 1.5},${near.lat - 1}` : '';
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=jsonv2&limit=6&addressdetails=1&accept-language=en${box}`, { signal });
   if (!res.ok) throw new Error('Address search is busy. Try again in a moment.');
-  const d = await res.json();
   const seen = new Set();
   const out = [];
-  for (const f of d.features || []) {
-    const p = f.properties;
-    const street = [p.housenumber, p.street].filter(Boolean).join(' ');
-    const title = p.name || street || p.city || p.county;
+  for (const p of await res.json()) {
+    const a = p.address || {};
+    const street = [a.house_number, a.road].filter(Boolean).join(' ');
+    const town = a.city || a.town || a.village || a.hamlet || a.suburb || a.county;
+    const title = p.name || street || town;
     if (!title) continue;
-    const town = p.city || p.town || p.village || p.district || p.county;
-    const subtitle = [p.name ? street : '', town !== title ? town : '', p.state, p.countrycode && p.countrycode !== 'US' ? p.country : ''].filter(Boolean).join(', ');
+    const subtitle = [p.name && street ? street : '', town !== title ? town : '', a.state, a.country_code && a.country_code !== 'us' ? a.country : ''].filter(Boolean).join(', ');
     const key = `${title}|${subtitle}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], title, subtitle, label: [title, town].filter(Boolean).join(', ') });
-    if (out.length === 6) break;
+    out.push({ lat: +p.lat, lon: +p.lon, title, subtitle, label: [title, town].filter(Boolean).join(', ') });
   }
   return out;
+}
+
+export async function reverse({ lat, lon }) {
+  const d = await getJSON(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&zoom=16&accept-language=en`, 'Address search');
+  const a = d.address || {};
+  return [d.name || [a.house_number, a.road].filter(Boolean).join(' '), a.city || a.town || a.village].filter(Boolean).join(', ') || 'Your location';
 }

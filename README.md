@@ -34,7 +34,7 @@ FreezeLine is a forecast estimate, not a road sensor. Always check your state 51
 |---|---|
 | Hourly forecasts, archived forecasts | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | Driving routes and road names | [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) data |
-| Address search | [Photon](https://photon.komoot.io/) |
+| Place search | [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) (towns as you type) and [Nominatim](https://nominatim.org/) / OpenStreetMap (addresses and places, one search per request) |
 | Map | [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/), drawn with [MapLibre GL JS](https://maplibre.org/) |
 | Font | Public Sans (SIL Open Font License, see `css/OFL.txt`) |
 

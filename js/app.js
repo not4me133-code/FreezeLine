@@ -1,5 +1,5 @@
 import { scoreHour, HIGH, ELEVATED, cToF } from './risk.js';
-import { suggest, route, forecast, reverse } from './live.js';
+import { suggest, searchAddress, route, forecast, reverse } from './live.js';
 import { createMap } from './map.js';
 
 const $ = (s) => document.querySelector(s);
@@ -171,8 +171,10 @@ function renderDrive(d, i) {
   const total = m[0] + m[1] + m[2];
   const level = m[HIGH] > 0 ? HIGH : m[ELEVATED] > 0 ? ELEVATED : 0;
   const whole = (x) => x >= total - 0.05;
-  const title = level === HIGH ? (whole(m[HIGH]) ? 'Ice likely the whole way' : `Ice likely on <span class="num">${mi(m[HIGH])}</span> of <span class="num">${mi(total)}</span> mi`)
-    : level === ELEVATED ? (whole(m[ELEVATED]) ? 'Watch for ice the whole way' : `Watch for ice on <span class="num">${mi(m[ELEVATED])}</span> of <span class="num">${mi(total)}</span> mi`)
+  // "10.5 of 10.9 mi", never a misleading "11 of 11 mi" when part of the route is fine.
+  const of = (x) => (mi(x) === mi(total) ? `<span class="num">${x.toFixed(1)}</span> of <span class="num">${total.toFixed(1)}</span> mi` : `<span class="num">${mi(x)}</span> of <span class="num">${mi(total)}</span> mi`);
+  const title = level === HIGH ? (whole(m[HIGH]) ? 'Ice likely the whole way' : `Ice likely on ${of(m[HIGH])}`)
+    : level === ELEVATED ? (whole(m[ELEVATED]) ? 'Watch for ice the whole way' : `Watch for ice on ${of(m[ELEVATED])}`)
       : 'Low ice risk the whole way';
 
   const [a, b] = [d.windowStart, d.windowEnd];
@@ -345,18 +347,62 @@ function setSheet(full) {
   $('#grip').setAttribute('aria-label', full ? 'Show less' : 'Show more');
   if (!full) sheet.scrollTop = 0;
 }
-let dragY = null;
-$('#grip').addEventListener('pointerdown', (e) => { dragY = e.clientY; });
-addEventListener('pointercancel', () => { dragY = null; });
 // Keyboard users tabbing into the list get the full sheet, so focus is never hidden.
 sheet.addEventListener('focusin', (e) => { if (!desktop.matches && sheet.dataset.state !== 'full' && e.target.closest('.rows, .fine')) setSheet(true); });
-addEventListener('pointerup', (e) => {
-  if (dragY == null) return;
-  const dy = e.clientY - dragY;
-  dragY = null;
-  if (Math.abs(dy) < 8) setSheet(sheet.dataset.state !== 'full');
-  else setSheet(dy < 0);
+
+// Phone bottom sheet: drag it with a finger and it follows, then snaps open or closed.
+// Collapsed: drag anywhere that isn't a control. Open: drag the grip or the top bar (the rest scrolls).
+let drag = null;
+sheet.addEventListener('pointerdown', (e) => {
+  if (desktop.matches || sheet.dataset.mode === 'empty') return;
+  const handle = e.target.closest('.grip, .mode');
+  if (e.target.closest('button:not(.grip), input, a, .bars-wrap')) return;
+  if (sheet.dataset.state === 'full' && !handle) return;
+  drag = { y: e.clientY, h: sheet.getBoundingClientRect().height, dy: 0, id: e.pointerId, grip: !!e.target.closest('.grip') };
+  sheet.setPointerCapture(e.pointerId);
 });
+sheet.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.dy = e.clientY - drag.y;
+  if (Math.abs(drag.dy) < 6) return;
+  sheet.classList.add('dragging');
+  const peek = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 388;
+  sheet.style.height = `${Math.max(peek * 0.8, Math.min(innerHeight * 0.88, drag.h - drag.dy))}px`;
+});
+function endDrag() {
+  if (!drag) return;
+  const { dy, grip } = drag;
+  drag = null;
+  sheet.classList.remove('dragging');
+  sheet.style.height = '';
+  if (Math.abs(dy) < 6) { if (grip) setSheet(sheet.dataset.state !== 'full'); return; } // a tap on the grip toggles
+  setSheet(dy < -40 ? true : dy > 40 ? false : sheet.dataset.state === 'full');
+  fit();
+}
+sheet.addEventListener('pointerup', endDrag);
+sheet.addEventListener('pointercancel', endDrag);
+
+// "Leaving at" bars: put a finger (or mouse) anywhere on them and slide to pick the hour.
+const barsWrap = $('.bars-wrap');
+let scrubId = null;
+function scrubTo(e) {
+  const d = ds();
+  if (!d) return;
+  const r = barsWrap.getBoundingClientRect();
+  const n = d.windowEnd - d.windowStart + 1;
+  const k = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)));
+  if (d.windowStart + k !== state.hour) setHour(d.windowStart + k);
+}
+barsWrap.addEventListener('pointerdown', (e) => {
+  if (!ds()) return;
+  e.preventDefault();
+  stop();
+  scrubId = e.pointerId;
+  barsWrap.setPointerCapture(e.pointerId);
+  scrubTo(e);
+});
+barsWrap.addEventListener('pointermove', (e) => { if (e.pointerId === scrubId) scrubTo(e); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) barsWrap.addEventListener(t, () => { scrubId = null; });
 
 function setPressed(sel, on) { document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(on(b)))); }
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
@@ -429,7 +475,7 @@ function showList(field, items, message) {
   options[field] = items;
   active[field] = -1;
   list.innerHTML = items.map((p, k) => `<li role="option" id="${field}-opt-${k}" aria-selected="false" class="${p.here ? 'here' : ''}">
-      ${icon(p.here ? 'i-locate' : 'i-pin')}<span><b>${esc(p.title)}</b>${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span></li>`).join('')
+      ${icon(p.here ? 'i-locate' : p.search ? 'i-search' : 'i-pin')}<span><b>${esc(p.title)}</b>${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span></li>`).join('')
     + (message ? `<li class="empty" aria-disabled="true">${message}</li>` : '');
   const open = items.length > 0 || !!message;
   list.hidden = !open;
@@ -441,6 +487,7 @@ const HERE = { here: true, title: 'Your location', subtitle: 'Use this device’
 function choose(field, k) {
   const p = options[field][k];
   if (!p) return;
+  if (p.search) { runAddressSearch(field); return; }
   picked[field] = p.here ? { here: true, label: 'Your location' } : { lat: p.lat, lon: p.lon, label: p.label };
   if (p.here) myLocation().catch(() => {}); // asks for location now, when the user chose it
   const input = $(`#${field}`);
@@ -452,6 +499,20 @@ function choose(field, k) {
   else if (field === 'to' && !picked.from && !$('#from').value.trim()) $('#from').focus();
 }
 
+async function runAddressSearch(field) {
+  const q = $(`#${field}`).value.trim();
+  if (q.length < 3) return;
+  aborts[field]?.abort();
+  aborts[field] = new AbortController();
+  showList(field, [], 'Searching addresses and places…');
+  try {
+    const items = await searchAddress(q, near(field), aborts[field].signal);
+    showList(field, items, items.length ? '' : 'No matches. Try adding the town or state.');
+  } catch (err) {
+    if (err.name !== 'AbortError') showList(field, [], err.message);
+  }
+}
+
 async function lookup(field) {
   const q = $(`#${field}`).value.trim();
   aborts[field]?.abort();
@@ -459,7 +520,9 @@ async function lookup(field) {
   aborts[field] = new AbortController();
   try {
     const items = await suggest(q, near(field), aborts[field].signal);
-    showList(field, field === 'from' ? [HERE, ...items] : items, items.length ? '' : 'No matches. Try adding the town or state.');
+    // Last row: a full search for streets, schools and businesses (runs only when chosen).
+    const more = { search: true, title: `Search addresses and places for “${q}”`, subtitle: 'Streets, schools, businesses' };
+    showList(field, [...(field === 'from' ? [HERE] : []), ...items, more]);
   } catch (err) {
     if (err.name !== 'AbortError') showList(field, [], err.message);
   }
@@ -490,6 +553,9 @@ for (const field of ['from', 'to']) {
     } else if (e.key === 'Enter' && active[field] >= 0) {
       e.preventDefault();
       choose(field, active[field]);
+    } else if (e.key === 'Enter' && input.value.trim().length >= 3) {
+      e.preventDefault();
+      runAddressSearch(field); // Enter with nothing highlighted = full address search
     }
   });
   // pointerdown so the choice lands before the input loses focus
@@ -514,7 +580,7 @@ $('#trip').addEventListener('submit', async (e) => {
     status.classList.add('err');
     status.textContent = $(`#${field}`).value.trim() ? `Pick your ${what} from the list.` : `Search for your ${what}.`;
     $(`#${field}`).focus();
-    if ($(`#${field}`).value.trim().length >= 3) lookup(field);
+    if ($(`#${field}`).value.trim().length >= 3) runAddressSearch(field);
     return;
   }
   btn.disabled = true;
