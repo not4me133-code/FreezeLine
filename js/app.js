@@ -110,6 +110,7 @@ function render() {
   if (!state.playing) { mapView.paint(drawnSegs.map((s) => COLORS[score(d, s, i).level]), state.road); placePlayhead(i, true); }
   [...$('#bars').children].forEach((b, k) => b.classList.toggle('on', k === i - d.windowStart));
   if (state.view === 'commute') renderDrive(d, i); else renderPlow(d, i);
+  syncSheetHeight();
 }
 
 // Update the answer in place (not by rebuilding it), so the badge color can fade between levels.
@@ -185,7 +186,7 @@ function renderDrive(d, i) {
     let next = -1;
     for (let h = i + 1; h <= b; h++) if (highAt(h)) { next = h; break; }
     if (next > 0) setReco('warn', `Ice starts around <b>${clock(d.hours[next])}</b>. Leave before then.`, next);
-    else setReco('good', level === ELEVATED ? 'No ice likely in this forecast. Just watch for slick spots.' : `No ice expected in the next ${b - i} hours.`);
+    else setReco(level === ELEVATED ? 'good' : null, level === ELEVATED ? 'No ice likely in this forecast. Just watch for slick spots.' : '');
   } else {
     let before = -1; let after = -1;
     for (let h = i - 1; h >= a; h--) if (!highAt(h)) { before = h; break; }
@@ -275,6 +276,7 @@ function buildBars() {
 
 function note() {
   const replay = state.source === 'replay';
+  sheet.dataset.source = state.source;
   $('#mode-ico').innerHTML = `<use href="#${replay ? 'i-history' : 'i-locate'}"/>`;
   $('#mode-text').innerHTML = replay ? '<b>Replay</b> · Dec 23, 2022' : '<b>Live</b> · next 36 hours';
   $('#mode-btn').textContent = replay ? 'Exit replay' : 'Change trip';
@@ -341,11 +343,26 @@ $('#recenter').addEventListener('click', () => { state.road = null; render(); fi
 
 // Bottom sheet: tap or drag the grip.
 const sheet = $('#sheet');
-function setSheet(full) {
-  sheet.dataset.state = full ? 'full' : 'peek';
-  $('#grip').setAttribute('aria-expanded', String(full));
-  $('#grip').setAttribute('aria-label', full ? 'Show less' : 'Show more');
-  if (!full) sheet.scrollTop = 0;
+// Phone sheet positions, like map apps: 'mini' (one-line answer, big map), 'peek' (answer + time bars), 'full'.
+const SHEET_MINI = 100;
+function setSheet(s) {
+  const pos = s === true ? 'full' : s === false ? 'peek' : s;
+  sheet.dataset.state = pos;
+  $('#grip').setAttribute('aria-expanded', String(pos === 'full'));
+  $('#grip').setAttribute('aria-label', pos === 'full' ? 'Show less' : 'Show more');
+  if (pos !== 'full') sheet.scrollTop = 0;
+  syncSheetHeight();
+}
+// Middle position is exactly as tall as the answer + time bars (no wasted space). Map buttons ride on top of the sheet.
+function syncSheetHeight() {
+  if (desktop.matches) { document.documentElement.style.setProperty('--sheet-h', '0px'); return; }
+  const top = sheet.getBoundingClientRect().top - sheet.scrollTop;
+  const end = $('#legend').getBoundingClientRect().bottom;
+  const peek = Math.round(Math.min(innerHeight * 0.6, Math.max(SHEET_MINI + 60, end - top + 14)));
+  const root = document.documentElement.style;
+  if (Math.abs(parseFloat(root.getPropertyValue('--sheet-peek') || 0) - peek) > 2) root.setProperty('--sheet-peek', `${peek}px`);
+  const pos = sheet.dataset.state;
+  root.setProperty('--sheet-h', `${pos === 'mini' ? SHEET_MINI : pos === 'full' ? Math.round(innerHeight * 0.88) : peek}px`);
 }
 // Keyboard users tabbing into the list get the full sheet, so focus is never hidden.
 sheet.addEventListener('focusin', (e) => { if (!desktop.matches && sheet.dataset.state !== 'full' && e.target.closest('.rows, .fine')) setSheet(true); });
@@ -366,18 +383,25 @@ sheet.addEventListener('pointermove', (e) => {
   drag.dy = e.clientY - drag.y;
   if (Math.abs(drag.dy) < 6) return;
   sheet.classList.add('dragging');
-  const peek = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 388;
-  sheet.style.height = `${Math.max(peek * 0.8, Math.min(innerHeight * 0.88, drag.h - drag.dy))}px`;
+  sheet.style.height = `${Math.max(SHEET_MINI * 0.85, Math.min(innerHeight * 0.88, drag.h - drag.dy))}px`;
 });
 function endDrag() {
   if (!drag) return;
-  const { dy, grip } = drag;
+  const { dy, grip, h } = drag;
   drag = null;
   sheet.classList.remove('dragging');
   sheet.style.height = '';
-  if (Math.abs(dy) < 6) { if (grip) setSheet(sheet.dataset.state !== 'full'); return; } // a tap on the grip toggles
-  setSheet(dy < -40 ? true : dy > 40 ? false : sheet.dataset.state === 'full');
-  fit();
+  const order = ['mini', 'peek', 'full'];
+  const at = Math.max(0, order.indexOf(sheet.dataset.state));
+  if (Math.abs(dy) < 6) { if (grip) setSheet(at === 2 ? 'peek' : order[at + 1]); return; } // tapping the grip steps up; from full it goes back to the middle
+  // Snap to the position nearest where the finger let go; a clear flick always moves at least one step.
+  const endH = h - dy;
+  const heights = [SHEET_MINI, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 300, innerHeight * 0.88];
+  let k = heights.reduce((best, hh, i) => (Math.abs(hh - endH) < Math.abs(heights[best] - endH) ? i : best), at);
+  if (dy < -40 && k <= at) k = Math.min(2, at + 1);
+  if (dy > 40 && k >= at) k = Math.max(0, at - 1);
+  setSheet(order[k]);
+  fit(undefined, true);
 }
 sheet.addEventListener('pointerup', endDrag);
 sheet.addEventListener('pointercancel', endDrag);
@@ -495,13 +519,14 @@ function choose(field, k) {
   input.classList.add('picked');
   closeLists();
   $('#status').textContent = '';
-  if (field === 'from' && !picked.to) $('#to').focus();
-  else if (field === 'to' && !picked.from && !$('#from').value.trim()) $('#from').focus();
+  const next = field === 'from' && !picked.to ? '#to' : field === 'to' && !picked.from && !$('#from').value.trim() ? '#from' : null;
+  if (next) requestAnimationFrame(() => $(next).focus());
 }
 
 async function runAddressSearch(field) {
   const q = $(`#${field}`).value.trim();
   if (q.length < 3) return;
+  clearTimeout(timers[field]); // a pending as-you-type lookup must not replace these results
   aborts[field]?.abort();
   aborts[field] = new AbortController();
   showList(field, [], 'Searching addresses and places…');
@@ -542,21 +567,21 @@ for (const field of ['from', 'to']) {
     else if (input.value.trim().length >= 3) lookup(field);
   });
   input.addEventListener('keydown', (e) => {
+    const open = !$(`#${field}-list`).hidden;
     const n = options[field].length;
-    if ($(`#${field}-list`).hidden || !n) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && open && n) {
       e.preventDefault();
       active[field] = (active[field] + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
       [...$(`#${field}-list`).querySelectorAll('[role=option]')].forEach((li, k) => li.setAttribute('aria-selected', String(k === active[field])));
       input.setAttribute('aria-activedescendant', `${field}-opt-${active[field]}`);
       $(`#${field}-opt-${active[field]}`).scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && active[field] >= 0) {
-      e.preventDefault();
-      choose(field, active[field]);
-    } else if (e.key === 'Enter' && input.value.trim().length >= 3) {
-      e.preventDefault();
-      runAddressSearch(field); // Enter with nothing highlighted = full address search
+      return;
     }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (open && active[field] >= 0) choose(field, active[field]); // pick the highlighted place
+    else if (picked[field]) $('#trip').requestSubmit(); // both places set: check for ice
+    else if (input.value.trim().length >= 3) runAddressSearch(field); // typed text: full address search
   });
   // pointerdown so the choice lands before the input loses focus
   $(`#${field}-list`).addEventListener('pointerdown', (e) => {
@@ -697,7 +722,7 @@ function refresh() {
   draw();
   render();
 }
-addEventListener('resize', () => fit(state.road || undefined));
+addEventListener('resize', () => { syncSheetHeight(); fit(state.road || undefined); });
 
 /* ---------- light / dark ---------- */
 const systemDark = matchMedia('(prefers-color-scheme: dark)');

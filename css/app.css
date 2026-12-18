@@ -35,7 +35,7 @@ input { caret-color: var(--blue); }
 
 /* Map */
 .map { position: fixed; inset: 0; z-index: 0; background: #e8eaed; }
-.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-peek) + var(--safe-b)); }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-h, var(--sheet-peek)) + var(--safe-b)); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
 .maplibregl-ctrl-attrib { font-size: 11px; }
 .maplibregl-ctrl-group { border-radius: 12px !important; box-shadow: var(--shadow) !important; }
 .maplibregl-ctrl-group button { width: 40px !important; height: 40px !important; }
@@ -89,7 +89,8 @@ input { caret-color: var(--blue); }
 .chip[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .chip[aria-pressed="true"] .ico { color: #fff; }
 
-.fabs { position: fixed; z-index: 5; right: 12px; bottom: calc(var(--sheet-peek) + 14px + var(--safe-b)); display: grid; gap: 12px; }
+.fabs { position: fixed; z-index: 5; right: 12px; bottom: calc(var(--sheet-h, var(--sheet-peek)) + 14px + var(--safe-b)); display: grid; gap: 12px; transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
+.sheet[data-state="full"] ~ .fabs, body:has(.sheet[data-state="full"]) .fabs { visibility: hidden; }
 .fab {
   width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--surface); box-shadow: var(--shadow);
   display: grid; place-items: center; color: var(--blue);
@@ -104,6 +105,12 @@ input { caret-color: var(--blue); }
   padding: 0 18px calc(16px + var(--safe-b)); overflow: hidden; transition: height .28s cubic-bezier(.2, .8, .2, 1);
 }
 .sheet[data-state="full"] { height: 88svh; overflow-y: auto; }
+/* Small position: just the one-line answer, so the map gets the screen */
+.sheet[data-state="mini"] { height: calc(100px + var(--safe-b)); touch-action: none; }
+.sheet[data-state="mini"] .mode { display: none; }
+.sheet[data-state="mini"] :is(.reco, .leave, .list-title, .rows, .fine) { visibility: hidden; }
+/* Live trips: the search bar already shows the trip (tap it to change), so no extra bar */
+.sheet[data-source="live"] .mode { display: none; }
 .grip { display: grid; place-items: center; height: 34px; width: 100%; border: 0; background: none; margin-bottom: -4px; cursor: grab; touch-action: none; }
 .sheet.dragging { transition: none; user-select: none; }
 .sheet[data-state="peek"] { touch-action: none; }
