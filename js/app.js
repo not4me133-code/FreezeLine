@@ -409,6 +409,8 @@ $('#recenter').addEventListener('click', () => { state.road = null; render(); fi
 const sheet = $('#sheet');
 // Phone sheet positions, like map apps: 'mini' (one-line answer, big map), 'peek' (answer + time bars), 'full'.
 const SHEET_MINI = 100;
+// Full sheet stops just under the search bar and chips, so it never covers them (short or wide screens too).
+const sheetFull = () => Math.round(Math.min(innerHeight * 0.88, innerHeight - $('.top').getBoundingClientRect().bottom - 10));
 function setSheet(s) {
   const pos = s === true ? 'full' : s === false ? 'peek' : s;
   sheet.dataset.state = pos;
@@ -426,7 +428,7 @@ function syncSheetHeight() {
   const root = document.documentElement.style;
   if (Math.abs(parseFloat(root.getPropertyValue('--sheet-peek') || 0) - peek) > 2) root.setProperty('--sheet-peek', `${peek}px`);
   const pos = sheet.dataset.state;
-  root.setProperty('--sheet-h', `${pos === 'mini' ? SHEET_MINI : pos === 'full' ? Math.round(innerHeight * 0.88) : peek}px`);
+  root.setProperty('--sheet-h', `${pos === 'mini' ? SHEET_MINI : pos === 'full' ? sheetFull() : peek}px`);
 }
 // Keyboard users tabbing into the list get the full sheet, so focus is never hidden.
 sheet.addEventListener('focusin', (e) => { if (!desktop.matches && sheet.dataset.state !== 'full' && e.target.closest('.rows, .fine')) setSheet(true); });
@@ -447,7 +449,7 @@ sheet.addEventListener('pointermove', (e) => {
   drag.dy = e.clientY - drag.y;
   if (Math.abs(drag.dy) < 6) return;
   sheet.classList.add('dragging');
-  sheet.style.height = `${Math.max(SHEET_MINI * 0.85, Math.min(innerHeight * 0.88, drag.h - drag.dy))}px`;
+  sheet.style.height = `${Math.max(SHEET_MINI * 0.85, Math.min(sheetFull(), drag.h - drag.dy))}px`;
 });
 function endDrag() {
   if (!drag) return;
@@ -460,7 +462,7 @@ function endDrag() {
   if (Math.abs(dy) < 6) { if (grip) setSheet(at === 2 ? 'peek' : order[at + 1]); return; } // tapping the grip steps up; from full it goes back to the middle
   // Snap to the position nearest where the finger let go; a clear flick always moves at least one step.
   const endH = h - dy;
-  const heights = [SHEET_MINI, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 300, innerHeight * 0.88];
+  const heights = [SHEET_MINI, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-peek')) || 300, sheetFull()];
   let k = heights.reduce((best, hh, i) => (Math.abs(hh - endH) < Math.abs(heights[best] - endH) ? i : best), at);
   if (dy < -40 && k <= at) k = Math.min(2, at + 1);
   if (dy > 40 && k >= at) k = Math.max(0, at - 1);

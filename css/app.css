@@ -104,7 +104,7 @@ input { caret-color: var(--blue); }
   background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -2px 16px rgba(60, 64, 67, .2);
   padding: 0 18px calc(16px + var(--safe-b)); overflow: hidden; transition: height .28s cubic-bezier(.2, .8, .2, 1);
 }
-.sheet[data-state="full"] { height: 88svh; overflow-y: auto; }
+.sheet[data-state="full"] { height: min(88svh, calc(100svh - var(--top-h, 116px) - 10px)); overflow-y: auto; }
 /* Small position: just the one-line answer, so the map gets the screen */
 .sheet[data-state="mini"] { height: calc(100px + var(--safe-b)); touch-action: none; }
 .sheet[data-state="mini"] .mode { display: none; }
