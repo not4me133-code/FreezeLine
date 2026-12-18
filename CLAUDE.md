@@ -23,3 +23,4 @@ Never say "safe". Say "Low / Elevated / High forecast risk" and always show the 
 - Color is functional only: dark slate UI, muted green low, amber elevated, red high. No gradients, glow, glassmorphism, badges, eyebrow labels, uppercase mono labels, purple.
 - Map: Esri World Dark Gray Canvas base + reference (labels) pane above route lines; no key needed. (CARTO now requires a key; Stadia needs an account off localhost.) Attribution: Esri, HERE, Garmin, OpenStreetMap, Open-Meteo, OSRM.
 - Slider sits outside the map. Reduced motion respected. Keyboard reachable.
+- UI system (top of css/app.css): radius 10/14/18/24 + pills; type 12/13/15/17/20/24; --e1 (on the map) and --e2 (floating) elevation, with a hairline edge in dark mode. Use the tokens, not new one-off values.

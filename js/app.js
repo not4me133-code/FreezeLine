@@ -34,7 +34,7 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const hourOf = (iso) => +iso.slice(11, 13);
 const clock = (iso) => { const h = hourOf(iso); return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`; };
-const tick = (iso) => { const h = hourOf(iso); return h === 0 ? '12a' : h === 12 ? '12p' : `${h % 12}${h < 12 ? 'a' : 'p'}`; };
+const tick = (iso) => { const h = hourOf(iso); return h === 12 ? 'Noon' : clock(iso); };
 function day(iso) {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return `${DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${MONTHS[m - 1]} ${d}`;
@@ -164,7 +164,7 @@ function render() {
 // Update the answer in place (not by rebuilding it), so the badge color can fade between levels.
 function setVerdict(level, title, sub, iconId = ICONS[level]) {
   const badge = $('#badge');
-  badge.style.backgroundColor = COLORS[level];
+  badge.style.setProperty('--c', COLORS[level]);
   if (badge.dataset.icon !== iconId) { badge.innerHTML = icon(iconId); badge.dataset.icon = iconId; }
   // The badge gives a small pulse when the risk level changes, so the change is noticed.
   if (badge.dataset.level !== String(level)) {
@@ -547,6 +547,8 @@ function closeTrip() {
   if (wasOpen) enter($('#pill'), { y: 0, scale: .97, dur: 240 });
 }
 $('#pill').addEventListener('click', openTrip);
+// The whole field is the tap target, not just the text line inside it.
+document.querySelectorAll('.field').forEach((f) => f.addEventListener('click', (e) => { if (!e.target.closest('input, .suggest')) f.querySelector('input').focus(); }));
 $('#trip-close').addEventListener('click', closeTrip);
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || $('#trip').hidden) return;

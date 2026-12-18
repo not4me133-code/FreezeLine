@@ -37,6 +37,7 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12.3 2a10 10 0 1 0 9.7 12.4A8 8 0 0 1 12.3 2Z" fill="currentColor"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM11 1h2v3h-2V1Zm0 19h2v3h-2v-3ZM1 11h3v2H1v-2Zm19 0h3v2h-3v-2ZM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1Zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1ZM18.4 4.2l1.4 1.4-2.1 2.1-1.4-1.4 2.1-2.1ZM6.3 16.3l1.4 1.4-2.1 2.1-1.4-1.4 2.1-2.1Z" fill="currentColor"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6 6.4 5Z" fill="currentColor"/></symbol>
+    <symbol id="i-origin" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm0 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z" fill="currentColor"/></symbol>
     <symbol id="i-history" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.05 4.95l-1.41 1.41A9 9 0 1 0 13 3Zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12Z" fill="currentColor"/></symbol>
   </svg>
 
@@ -48,21 +49,26 @@
     <button type="button" class="pill" id="pill" aria-expanded="false" aria-controls="trip">
       <svg class="ico"><use href="#i-search"/></svg>
       <span class="pill-text" id="pill-text">Where are you driving?</span>
+      <img class="pill-logo" src="icon.svg" alt="" width="32" height="32">
     </button>
     <form class="trip" id="trip" hidden novalidate>
       <div class="trip-head">
         <h2>Check a drive</h2>
         <button type="button" class="icon-btn" id="trip-close" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
+      <div class="route-fields">
       <div class="field">
+        <svg class="ico" aria-hidden="true"><use href="#i-origin"/></svg>
         <label for="from">From</label>
         <input id="from" name="from" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list" autocomplete="off" spellcheck="false" placeholder="Your location">
         <ul id="from-list" class="suggest" role="listbox" aria-label="Starting point suggestions" hidden></ul>
       </div>
       <div class="field">
+        <svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg>
         <label for="to">To</label>
         <input id="to" name="to" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list" autocomplete="off" spellcheck="false" placeholder="Search for a place or address">
         <ul id="to-list" class="suggest" role="listbox" aria-label="Destination suggestions" hidden></ul>
+      </div>
       </div>
       <button type="submit" class="primary">Check for ice</button>
       <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -92,8 +98,10 @@
 
     <div class="leave">
       <div class="leave-head">
-        <span class="leave-label" id="leave-label">Leaving at</span>
-        <output class="when" id="when" for="hour"></output>
+        <div class="leave-when">
+          <span class="leave-label" id="leave-label">Leaving at</span>
+          <output class="when" id="when" for="hour"></output>
+        </div>
         <button type="button" class="play" id="play" aria-label="Play through the hours"><svg class="ico"><use href="#i-play"/></svg></button>
       </div>
       <div class="bars-wrap">
