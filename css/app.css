@@ -280,7 +280,7 @@ input { caret-color: var(--blue); }
 [data-theme="dark"] .about::backdrop { background: rgba(0, 0, 0, .6); }
 
 /* ---------- Onboarding: the real map replays the real storm; a panel below says what it is ---------- */
-body.onb .top, body.onb .sheet, body.onb .fabs, body.onb .maplibregl-ctrl-bottom-right { visibility: hidden; }
+:is(html[data-onb], body.onb) :is(.top, .sheet, .fabs, .maplibregl-ctrl-bottom-right) { visibility: hidden; }
 .onboard[open] { display: flex; flex-direction: column; }
 .onboard {
   inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 62dvh; margin: 0; border: 0;
@@ -288,9 +288,11 @@ body.onb .top, body.onb .sheet, body.onb .fabs, body.onb .maplibregl-ctrl-bottom
   border-radius: 28px 28px 0 0; background: #0a0a0a; color: #fff; overflow: visible; color-scheme: dark;
 }
 .onboard::backdrop { background: transparent; }
+.ob-live { display: none; }
+:is(html[data-onb], body.onb) .ob-live { display: grid; }
 .ob-live {
-  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 14px;
-  display: grid; gap: 2px; padding: 12px 16px 13px; border-radius: 20px;
+  position: fixed; z-index: 20; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 14px;
+  gap: 2px; padding: 12px 16px 13px; border-radius: 20px;
   background: #0a0a0a; color: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
   font-variant-numeric: tabular-nums;
 }
@@ -351,7 +353,7 @@ body.onb .top, body.onb .sheet, body.onb .fabs, body.onb .maplibregl-ctrl-bottom
 @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes fade-in { from { opacity: 0; } }
 .onboard[open] { animation: rise .62s cubic-bezier(.16, 1, .3, 1) .15s backwards; }
-.onboard[open] .ob-live { animation: pop-in .5s cubic-bezier(.16, 1, .3, 1) .45s backwards; }
+body.onb .ob-live { animation: pop-in .5s cubic-bezier(.16, 1, .3, 1) .45s backwards; }
 .onboard[open] :is(.ob-title, .ob-lead, .ob-btns) { animation: pop-in .5s cubic-bezier(.16, 1, .3, 1) backwards; }
 .onboard[open] .ob-title { animation-delay: .32s; }
 .onboard[open] .ob-lead { animation-delay: .4s; }
@@ -362,5 +364,5 @@ body.onb .top, body.onb .sheet, body.onb .fabs, body.onb .maplibregl-ctrl-bottom
 @media (prefers-reduced-motion: reduce) {
   :is(.pill, .chip, .fab, .primary, .secondary, .mode-btn, .reco-btn, .play, .ob-main):active:not(:disabled) { transform: none; }
   .trip.busy::before { animation: none; width: 100%; opacity: .6; }
-  .about[open], .onboard[open], .onboard[open] * { animation-name: fade-in !important; }
+  .about[open], .onboard[open], .onboard[open] *, body.onb .ob-live { animation-name: fade-in !important; }
 }

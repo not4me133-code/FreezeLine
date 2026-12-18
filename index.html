@@ -10,6 +10,8 @@
   <script>
     // Set the theme before first paint so there's no white flash at night.
     (() => { try { const t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('fl:theme'); const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; } catch (e) {} })();
+    // Will the intro show? Decide now, so the forecast panel never flashes before it opens.
+    (() => { try { const q = new URLSearchParams(location.search); if (q.get('welcome') === '1' || (!localStorage.getItem('fl:welcomed') && !q.has('hour') && !q.has('view'))) document.documentElement.dataset.onb = ''; } catch (e) {} })();
   </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -113,11 +115,6 @@
   </main>
 
   <dialog class="onboard" id="onboard" aria-labelledby="ob-title">
-    <div class="ob-live" aria-hidden="true">
-      <span class="ob-temp" id="ob-temp">36°F</span>
-      <span class="ob-time" id="ob-time">4:00 AM · Fri Dec 23, 2022</span>
-      <span class="ob-state" id="ob-state"><i></i><span>Low</span></span>
-    </div>
     <div class="ob-top">
       <span class="ob-brand"><img src="icon.svg" alt="" width="28" height="28">FreezeLine</span>
       <button type="button" class="ob-skip" id="ob-skip">Skip</button>
@@ -129,6 +126,12 @@
       <button type="button" class="ob-alt" id="ob-watch">Explore this storm</button>
     </div>
   </dialog>
+  <!-- Intro readout lives outside the panel so the panel's slide-in never moves it -->
+  <div class="ob-live" aria-hidden="true">
+      <span class="ob-temp" id="ob-temp">36°F</span>
+      <span class="ob-time" id="ob-time">4:00 AM · Fri Dec 23, 2022</span>
+      <span class="ob-state" id="ob-state"><i></i><span>Low</span></span>
+    </div>
 
   <dialog id="about" class="about">
     <h2>How FreezeLine works</h2>

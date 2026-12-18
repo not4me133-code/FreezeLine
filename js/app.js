@@ -760,6 +760,7 @@ function closeOnboard(restore) {
   cancelAnimationFrame(obLoop);
   if (ob.open) ob.close();
   document.body.classList.remove('onb');
+  delete document.documentElement.dataset.onb;
   try { localStorage.setItem('fl:welcomed', '1'); } catch {}
   if (restore && obPrev && obPrev !== state.source) setSource(obPrev);
   else refresh();
@@ -863,5 +864,6 @@ async function boot() {
   refresh();
 }
 boot().catch((e) => {
+  delete document.documentElement.dataset.onb; // never leave the app hidden if loading fails
   setVerdict(1, 'Couldn’t load the storm replay', e.message);
 });
