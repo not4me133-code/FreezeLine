@@ -316,3 +316,7 @@ body.onb .top, body.onb .sheet, body.onb .fabs, body.onb .maplibregl-ctrl-bottom
   .onboard { inset: auto auto 24px 24px; width: 420px; max-height: calc(100vh - 48px); border-radius: 28px; padding: 18px 26px 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .4); }
   .ob-live { top: 24px; left: 24px; }
 }
+
+/* No visible scrollbars on the panels: they still scroll by wheel, trackpad, touch and keyboard. */
+.sheet, .suggest, .onboard, dialog { scrollbar-width: none; }
+.sheet::-webkit-scrollbar, .suggest::-webkit-scrollbar, .onboard::-webkit-scrollbar, dialog::-webkit-scrollbar { display: none; }
