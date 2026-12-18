@@ -455,3 +455,7 @@ body.story :is(.story-live, .story-close) { animation: pop-in .45s cubic-bezier(
 @media (prefers-reduced-motion: reduce) {
   body.story .story-card, body.story :is(.story-live, .story-close) { animation-name: fade-in; }
 }
+.story-compare { display: grid; gap: 8px; margin-top: 4px; }
+.story-compare span { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #141619; color: #fff; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.story-compare b { width: 52px; font-weight: 750; }
+.story-compare i { flex: none; width: 10px; height: 10px; border-radius: 50%; }

@@ -869,20 +869,21 @@ const lower1 = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 function storyChapters() {
   const d = state.replay; const z = d.windowStart + 6; // midnight, Dec 23
   const at = (h) => plain(driveSummary(d, z + h).title);
+  const row = (h) => { const s = driveSummary(d, z + h); return `<span><b>${h} AM</b><i style="background:${COLORS[s.level]}"></i>${s.short}</span>`; };
   return [
-    { step: '4 AM', from: 4, to: 6, ms: 5200, next: 'Next: 7 AM',
+    { step: '4 AM', from: 4, to: 6, ms: 4200, next: 'Next: 7 AM',
       title: 'Rain at 36°F. Wet, not frozen.',
-      body: 'Buffalo, December 23, 2022. Rain and drizzle on and off all night, a few degrees above freezing. FreezeLine says watch for ice, but nothing has frozen yet.' },
-    { step: '7 AM', from: 6.4, to: 7.6, ms: 5200, next: 'Next: 8 AM, drive it',
+      body: 'Buffalo, Dec 23, 2022. Rain all night, just above freezing.' },
+    { step: '7 AM', from: 6.4, to: 7.6, ms: 4200, next: 'Next: 8 AM, drive it',
       title: 'FreezeLine sees it coming',
-      body: 'Still 37°F. But the forecast shows the air about to crash, and the app is already saying: <b>ice starts around 8 AM. Leave before then.</b>' },
+      body: 'Still 37°F, but the app already says: <b>leave before 8 AM.</b>' },
     { step: 'drive', drive: true, ms: 7500, next: 'Next: 9 AM, heavy snow' },
-    { step: '9 AM', from: 8.6, to: 9.4, ms: 5200, next: 'Next: 10 AM',
+    { step: '9 AM', from: 8.6, to: 9.4, ms: 4200, next: 'Next: 10 AM',
       title: 'Heavy snow, 26°F',
-      body: `The air fell 11° in two hours. Leave now: <b>${lower1(at(9))}</b>.` },
+      body: `11° colder in two hours. ${at(9)}.` },
     { step: '10 AM', from: 9.4, to: 10, ms: 3500, final: true,
       title: 'Leave by 7, or drive on ice',
-      body: `Leave at 7 AM: ${lower1(at(7))}. Leave at 9 AM: ${lower1(at(9))}. FreezeLine shows you that difference for your own drive, hours before you go.` },
+      body: `<span class="story-compare">${row(7)}${row(9)}</span>` },
   ];
 }
 let chapters = [];
@@ -921,7 +922,7 @@ function showChapter(k) {
     const sum = driveSummary(d, z + story.depart);
     $('#story-step').textContent = `Chapter ${story.k + 1} of ${chapters.length} · Leave at ${story.depart}:00 AM`;
     $('#story-title').innerHTML = sum.title;
-    $('#story-body').innerHTML = `Rain is turning to freezing drizzle. Here’s the drive if you leave at <b>${story.depart}:00 AM</b>. The road ahead shows what it will be like <b>when you get there</b>.`;
+    $('#story-body').innerHTML = 'The road ahead shows the ice <b>when you get there</b>.';
     $('#story-chips').innerHTML = [7, 8, 9].map((h) => {
       const s = driveSummary(d, z + h);
       return `<button type="button" data-h="${h}" aria-pressed="${h === story.depart}"><b>${h}:00 AM</b><small><i style="background:${COLORS[s.level]}"></i>${s.short}</small></button>`;
