@@ -1,5 +1,5 @@
 import { scoreHour, HIGH, ELEVATED, cToF } from './risk.js';
-import { suggest, searchAddress, route, forecast, reverse } from './live.js';
+import { suggest, searchAddress, locate, route, forecast, reverse } from './live.js';
 import { createMap } from './map.js';
 
 const $ = (s) => document.querySelector(s);
@@ -575,7 +575,7 @@ const aborts = {};
 
 function near(field) {
   const other = picked[field === 'from' ? 'to' : 'from'];
-  if (other && !other.here) return other;
+  if (other && !other.here && other.lat != null) return other;
   if (lastFix) return lastFix;
   if (state.source === 'live' && state.live) { const c = mapView.map.getCenter(); return { lat: c.lat, lon: c.lng }; }
   return null; // no idea where the user is: search the whole US instead of favoring the replay city
@@ -603,8 +603,11 @@ function choose(field, k) {
   const p = options[field][k];
   if (!p) return;
   if (p.search) { runAddressSearch(field); return; }
-  picked[field] = p.here ? { here: true, label: 'Your location' } : { lat: p.lat, lon: p.lon, label: p.label };
+  const pick = p.here ? { here: true, label: 'Your location' } : p.key ? { key: p.key, text: p.text, label: p.label } : { lat: p.lat, lon: p.lon, label: p.label };
+  picked[field] = pick;
   if (p.here) myLocation().catch(() => {}); // asks for location now, when the user chose it
+  // Look up the picked place's coordinates now, so "Check" doesn't wait (it retries then if this fails).
+  if (pick.key) locate(pick).then((c) => Object.assign(pick, c)).catch(() => {});
   const input = $(`#${field}`);
   input.value = p.here ? 'Your location' : p.label;
   input.classList.add('picked');
@@ -635,10 +638,13 @@ async function lookup(field) {
   if (q.length < 3) { showList(field, field === 'from' ? [HERE] : [], q ? 'Keep typing…' : ''); return; }
   aborts[field] = new AbortController();
   try {
-    const items = await suggest(q, near(field), aborts[field].signal);
-    // Last row: a full search for streets, schools and businesses (runs only when chosen).
-    const more = { search: true, title: `Search addresses and places for “${q}”`, subtitle: 'Streets, schools, businesses' };
-    showList(field, [...(field === 'from' ? [HERE] : []), ...items, more]);
+    const { items, fallback } = await suggest(q, near(field), aborts[field].signal);
+    const here = field === 'from' ? [HERE] : [];
+    if (fallback) {
+      // Backup search shows towns only, so offer a full search for streets and places (runs only when chosen).
+      const more = { search: true, title: `Search addresses and places for “${q}”`, subtitle: 'Streets, schools, businesses' };
+      showList(field, [...here, ...items, more]);
+    } else showList(field, [...here, ...items], items.length ? '' : 'No matches. Try adding the town or state.');
   } catch (err) {
     if (err.name !== 'AbortError') showList(field, [], err.message);
   }
@@ -672,7 +678,8 @@ for (const field of ['from', 'to']) {
     e.preventDefault();
     if (open && active[field] >= 0) choose(field, active[field]); // pick the highlighted place
     else if (picked[field]) $('#trip').requestSubmit(); // both places set: check for ice
-    else if (input.value.trim().length >= 3) runAddressSearch(field); // typed text: full address search
+    else if (open && options[field].some((p) => p.key || p.lat != null)) choose(field, options[field].findIndex((p) => p.key || p.lat != null)); // top match
+    else if (input.value.trim().length >= 3) lookup(field);
   });
   // pointerdown so the choice lands before the input loses focus
   $(`#${field}-list`).addEventListener('pointerdown', (e) => {
@@ -752,19 +759,22 @@ $('#trip').addEventListener('submit', async (e) => {
     status.classList.add('err');
     status.textContent = $(`#${field}`).value.trim() ? `Pick your ${what} from the list.` : `Search for your ${what}.`;
     $(`#${field}`).focus();
-    if ($(`#${field}`).value.trim().length >= 3) runAddressSearch(field);
+    if ($(`#${field}`).value.trim().length >= 3) lookup(field);
     return;
   }
   btn.disabled = true;
   $('#trip').classList.add('busy');
   try {
-    let a = picked.from;
+    // Places picked from search get their coordinates here if the early lookup hasn't finished.
+    const pin = async (x) => (x.key && x.lat == null ? Object.assign(x, await locate(x)) : x);
+    let a = await pin(picked.from);
+    const b = await pin(picked.to);
     if (a.here) {
       status.textContent = 'Finding your location…';
       const p = await myLocation();
       a = { ...p, label: await reverse(p).catch(() => 'Your location') };
     }
-    await loadTrip(a, picked.to, (msg) => { status.textContent = msg; });
+    await loadTrip(a, b, (msg) => { status.textContent = msg; });
     status.textContent = '';
     closeTrip();
     setSource('live');

@@ -55,13 +55,73 @@ export async function forecast(segments) {
 }
 
 // ---- Place search ----
-// Towns and cities as you type: Open-Meteo geocoding (free, no key, made for this).
-// Street addresses, schools and businesses on request: OpenStreetMap Nominatim, one search per tap.
-// (Nominatim's policy forbids search-as-you-type, so it only runs when the user asks.)
+// As you type: Esri's World Geocoding suggest (free for searches that aren't stored, no key, built for
+// autocomplete): towns, street addresses, landmarks, schools and businesses, nearest first.
+// Coordinates are looked up only for the place the user picks (locate).
+// Backup if Esri is down: Open-Meteo towns as you type, plus a Nominatim search row (one search per tap,
+// since Nominatim's policy forbids search-as-you-type).
 
 const near2 = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180));
+const ESRI = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
+const DEPT = /\b(Pharmacy|Photo|Vision|Optical|Auto Care|Tire|Bakery|Deli|Garden Center|Fuel|Gas Station|Pickup|Entrance)\b/i;
+const POSTCODE = /^(\d{5}(-\d{4})?|[A-Z]\d[A-Z] ?\d[A-Z]\d)$/; // US ZIP or Canadian postal code
+
+// "Empire State Building, 350 5th Ave, New York, NY, 10001, USA" -> title, subtitle and a short label.
+export function esriPlace(text) {
+  const parts = text.split(', ').filter((x) => !POSTCODE.test(x));
+  if (parts.length > 1 && parts.at(-1) === 'USA') parts.pop();
+  const [title, ...rest] = parts;
+  const core = rest.length > 1 && /^[A-Z]{3}$/.test(rest.at(-1)) ? rest.slice(0, -1) : rest; // drop "CAN", "FRA"...
+  const town = core.length >= 2 ? core.at(-2) : core[0];
+  return { title, town, subtitle: rest.join(', '), label: [title, town].filter(Boolean).join(', '), rest };
+}
 
 export async function suggest(query, near, signal) {
+  try {
+    return await placeSuggest(query, near, signal);
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    return { items: await townSuggest(query, near, signal), fallback: true };
+  }
+}
+
+async function placeSuggest(query, near, signal) {
+  const at = near ? `&location=${near.lon.toFixed(4)},${near.lat.toFixed(4)}` : '';
+  // Give up after 5 s (a TimeoutError, not AbortError) so the backup search takes over.
+  const limited = AbortSignal.any && AbortSignal.timeout ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : signal;
+  const res = await fetch(`${ESRI}/suggest?text=${encodeURIComponent(query)}&f=json&maxSuggestions=10${at}`, { signal: limited });
+  if (!res.ok) throw new Error('Place search is busy.');
+  const d = await res.json();
+  if (!Array.isArray(d.suggestions)) throw new Error('Place search is busy.');
+  const seen = new Set();
+  const items = [];
+  for (const s of d.suggestions) {
+    if (s.isCollection) continue; // "Walmart" as a category, not one place
+    const p = esriPlace(s.text);
+    if (!p.title) continue;
+    // One row per place: stores list each counter (pharmacy, photo...) at one address, and big places
+    // list each entrance. A block apart doesn't change an ice forecast, so keep the first of each.
+    const brand = `${p.title.split(" ")[0]}|${p.town}`;
+    const keys = [p.label, brand, /^\d/.test(p.rest[0] || '') ? p.subtitle : ''].filter(Boolean);
+    if (seen.has(p.label) || seen.has(keys[2]) || (DEPT.test(p.title) && seen.has(brand))) continue;
+    keys.forEach((k) => seen.add(k));
+    items.push({ key: s.magicKey, text: s.text, title: p.title, subtitle: p.subtitle, label: p.label });
+  }
+  return { items: items.slice(0, 5) };
+}
+
+const located = new Map();
+export async function locate(p) {
+  if (located.has(p.key)) return located.get(p.key);
+  const d = await getJSON(`${ESRI}/findAddressCandidates?SingleLine=${encodeURIComponent(p.text)}&magicKey=${encodeURIComponent(p.key)}&f=json&maxLocations=1`, 'Place search');
+  const c = d.candidates?.[0]?.location;
+  if (!c) throw new Error('Couldn’t find that place on the map. Try another search.');
+  const out = { lat: c.y, lon: c.x };
+  located.set(p.key, out);
+  return out;
+}
+
+async function townSuggest(query, near, signal) {
   const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=10&language=en&format=json`, { signal });
   if (!res.ok) throw new Error('Place search is busy. Try again in a moment.');
   const d = await res.json();

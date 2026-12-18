@@ -4,7 +4,7 @@ Static web app (no build step, no backend) that forecasts black-ice risk along a
 Hackstead: Winterfest 2026 entry. Deadline Dec 20 2026, 4:00pm EST.
 
 ## Data (all free, no keys)
-- Place picker: Open-Meteo geocoding for towns as you type (debounced, stale requests aborted); Nominatim for street addresses and places only when the user asks (search row or Enter), max 1 request/second (its policy forbids search-as-you-type). Photon blocks requests from vercel.app sites, so it is not used. Never guess a place: the user picks from the list.
+- Place picker: Esri World Geocoding `suggest` as you type (geocode.arcgis.com, no key, CORS allowed; towns, addresses, landmarks, businesses; biased to the other place / your location; debounced, stale requests aborted). Coordinates come from `findAddressCandidates` with the magicKey only for the picked place. If Esri fails: Open-Meteo towns as you type plus a Nominatim search row (only when the user asks, max 1 request/second; its policy forbids search-as-you-type). Photon blocks requests from vercel.app sites, so it is not used. Never guess a place: the user picks from the list.
 - OSRM demo server (router.project-osrm.org): route geometry + road names. Max 1 req/s, cache results.
 - Open-Meteo forecast (live) and historical-forecast (Buffalo replay, pre-baked into data/buffalo-2022.json by scripts/bake-buffalo.mjs).
 - Every network call: 8s timeout; on failure show a plain message and offer the Buffalo replay.
