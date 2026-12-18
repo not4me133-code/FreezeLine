@@ -126,8 +126,10 @@ function padding() {
   }
   const top = $('.top').getBoundingClientRect().bottom + 16;
   if (desktop.matches) return { top: 60, left: 450, right: 80, bottom: 60 };
-  const sheetTop = $('#sheet').getBoundingClientRect().top;
-  return { top, left: 32, right: 32, bottom: innerHeight - sheetTop + 20 };
+  // Use the height the sheet is heading to, not its height mid-animation.
+  const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h'));
+  const sheetH = sheet.dataset.mode !== 'empty' && target > 0 ? target : innerHeight - $('#sheet').getBoundingClientRect().top;
+  return { top, left: 32, right: 32, bottom: sheetH + 20 };
 }
 
 function fit(onlyRoad, animate = false) {
@@ -502,8 +504,9 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
 }));
 $('#mode-btn').addEventListener('click', () => {
   const act = $('#mode-btn').dataset.action;
-  if (act === 'exit') setSource('live');
-  else if (act === 'try' || act === 'change') openTrip();
+  if (act === 'exit') startDrive(false);
+  else if (act === 'try') startDrive();
+  else if (act === 'change') openTrip();
 });
 $('#reco-btn').addEventListener('click', () => { stop(); setHour(+$('#reco-btn').dataset.jump); });
 $('#empty-search').addEventListener('click', openTrip);
@@ -768,6 +771,22 @@ function syncForget() {
 $('#about').addEventListener('toggle', syncForget);
 $('#forget').addEventListener('click', () => { try { localStorage.removeItem('fl:trip'); } catch {} syncForget(); });
 
+/* ---------- "Check my drive": leave the demo and start from your own map ---------- */
+// Your saved trip if there is one; otherwise a clean map (your area if location is already allowed,
+// else the whole country, never a permission prompt here) and the search box.
+function startDrive(search = true) {
+  if (state.view !== 'commute') { state.view = 'commute'; setPressed('[data-view]', (x) => x.dataset.view === 'commute'); }
+  setSource('live');
+  if (state.live) return;
+  const map = mapView.map;
+  const country = () => map.easeTo({ center: [-96, 38.5], zoom: desktop.matches ? 3.6 : 2.6, duration: reduceMotion ? 0 : 900 });
+  navigator.permissions?.query({ name: 'geolocation' })
+    .then((p) => (p.state === 'granted' ? myLocation().then((f) => map.easeTo({ center: [f.lon, f.lat], zoom: 10, duration: reduceMotion ? 0 : 900 })) : country()))
+    .catch(country);
+  if (!navigator.permissions) country();
+  if (search) openTrip();
+}
+
 /* ---------- onboarding: the real map replays Dec 23, 2022 on a loop ---------- */
 const ob = $('#onboard');
 const LEVEL_WORDS = ['Low', 'Watch for ice', 'Ice likely'];
@@ -811,19 +830,20 @@ function openOnboard() {
   requestAnimationFrame(() => { fit(); obRun(); });
   $('#ob-drive').focus();
 }
-function closeOnboard(restore) {
+function closeOnboard(restore, next) {
   cancelAnimationFrame(obLoop);
   if (ob.open) ob.close();
   document.body.classList.remove('onb');
   delete document.documentElement.dataset.onb;
   try { localStorage.setItem('fl:welcomed', '1'); } catch {}
-  if (restore && obPrev && obPrev !== state.source) setSource(obPrev);
+  if (next) next(); // the chosen path draws its own screen, so don't redraw the demo first
+  else if (restore && obPrev && obPrev !== state.source) setSource(obPrev);
   else refresh();
 }
 ob.addEventListener('cancel', (e) => { e.preventDefault(); closeOnboard(true); }); // Esc
 $('#ob-skip').addEventListener('click', () => closeOnboard(true));
 $('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
-$('#ob-drive').addEventListener('click', () => { closeOnboard(); openTrip(); });
+$('#ob-drive').addEventListener('click', () => closeOnboard(false, startDrive));
 
 // The aha moment: watch the route turn red at the real flash freeze, then try your own drive.
 function watchStorm() {
@@ -849,7 +869,7 @@ function refresh({ quiet = false } = {}) {
   const d = ds();
   note();
   $('#empty').hidden = !!d;
-  if (!d) { sheet.dataset.mode = 'empty'; setSheet(false); drawnSegs = []; mapView.setRoute([], false); return; }
+  if (!d) { sheet.dataset.mode = 'empty'; setSheet(false); drawnSegs = []; drawnKey = ''; mapView.setRoute([], false); return; }
   if (sheet.dataset.mode === 'empty') delete sheet.dataset.mode;
   state.ranked = null;
   state.hour = Math.min(d.windowEnd, Math.max(d.windowStart, state.hour));
