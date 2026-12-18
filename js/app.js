@@ -649,7 +649,7 @@ function openOnboard() {
   stop();
   closeTrip();
   ob.showModal();
-  $('#ob-watch').focus();
+  $('#ob-drive').focus();
 }
 function closeOnboard() {
   if (ob.open) ob.close();
@@ -659,14 +659,6 @@ ob.addEventListener('cancel', () => { try { localStorage.setItem('fl:welcomed', 
 $('#ob-skip').addEventListener('click', closeOnboard);
 $('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
 $('#ob-drive').addEventListener('click', () => { closeOnboard(); openTrip(); });
-$('#ob-plow').addEventListener('click', () => {
-  closeOnboard();
-  if (state.source !== 'replay') setSource('replay');
-  state.view = 'plow';
-  setPressed('[data-view]', (x) => x.dataset.view === 'plow');
-  state.hour = state.replay.windowStart + 6 + 6; // 6 AM: two hours before the bridges ice
-  refresh();
-});
 
 // The aha moment: watch the route turn red at the real flash freeze, then try your own drive.
 function watchStorm() {
