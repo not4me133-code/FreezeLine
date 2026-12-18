@@ -772,19 +772,20 @@ $('#about').addEventListener('toggle', syncForget);
 $('#forget').addEventListener('click', () => { try { localStorage.removeItem('fl:trip'); } catch {} syncForget(); });
 
 /* ---------- "Check my drive": leave the demo and start from your own map ---------- */
-// Your saved trip if there is one; otherwise a clean map (your area if location is already allowed,
-// else the whole country, never a permission prompt here) and the search box.
+// Your saved trip if there is one. Otherwise a clean map: ask for your location (the device shows its
+// own permission prompt) and fly to where you are, with "From: Your location" ready. Say no and the
+// map shows the whole country, and you search a starting place instead.
 function startDrive(search = true) {
   if (state.view !== 'commute') { state.view = 'commute'; setPressed('[data-view]', (x) => x.dataset.view === 'commute'); }
   setSource('live');
   if (state.live) return;
   const map = mapView.map;
-  const country = () => map.easeTo({ center: [-96, 38.5], zoom: desktop.matches ? 3.6 : 2.6, duration: reduceMotion ? 0 : 900 });
-  navigator.permissions?.query({ name: 'geolocation' })
-    .then((p) => (p.state === 'granted' ? myLocation().then((f) => map.easeTo({ center: [f.lon, f.lat], zoom: 10, duration: reduceMotion ? 0 : 900 })) : country()))
-    .catch(country);
-  if (!navigator.permissions) country();
+  const fly = (center, zoom) => map.easeTo({ center, zoom, duration: reduceMotion ? 0 : 1100, easing: (x) => 1 - Math.pow(1 - x, 3) });
+  fly([-96, 38.5], desktop.matches ? 3.6 : 2.6);
   if (search) openTrip();
+  myLocation()
+    .then((f) => { if (state.source === 'live' && !state.live) fly([f.lon, f.lat], 11); })
+    .catch(() => { /* location declined or unavailable: stay on the country view */ });
 }
 
 /* ---------- onboarding: the real map replays Dec 23, 2022 on a loop ---------- */
