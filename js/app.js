@@ -9,6 +9,14 @@ let COLORS = PALETTE[theme()];
 const WORDS = ['Low ice risk', 'Watch for ice', 'Ice likely'];
 const ICONS = ['i-car', 'i-snow', 'i-alert'];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Motion: things arrive with a quick, confident ease-out. With reduced motion they only fade.
+const EASE = 'cubic-bezier(.16, 1, .3, 1)';
+function enter(el, { y = 6, scale = 1, dur = 280, delay = 0, from = 0 } = {}) {
+  if (!el?.animate) return;
+  el.getAnimations().forEach((x) => x.cancel());
+  const start = reduceMotion ? { opacity: from } : { opacity: from, transform: `translateY(${y}px) scale(${scale})` };
+  el.animate([start, { opacity: 1, transform: 'none' }], { duration: reduceMotion ? 180 : dur, delay, easing: EASE, fill: 'backwards' });
+}
 const desktop = matchMedia('(min-width: 900px)');
 
 const state = {
@@ -77,20 +85,44 @@ const mapView = createMap('map', {
 window.__freezeline = { map: mapView.map, state }; // for debugging in the console
 let drawnSegs = [];
 
+// A new route (or switching drivers / plow crews) draws itself in and the camera glides to it.
+// Re-drawing the same route (theme switch, refresh) stays put.
+let drawnKey = '';
 function draw() {
   const d = ds();
   drawnSegs = d ? activeSegments(d) : [];
   mapView.setRoute(drawnSegs, state.view === 'commute');
-  fit();
+  cancelAnimationFrame(tweenRaf); shown = null;
+  const key = drawnSegs.length ? `${state.view}|${drawnSegs[0].coords[0]}|${drawnSegs.at(-1).coords.at(-1)}|${drawnSegs.length}` : '';
+  const isNew = key && key !== drawnKey;
+  const first = !drawnKey;
+  drawnKey = key;
+  fit(undefined, isNew && !first);
+  if (isNew && !reduceMotion) mapView.reveal(first ? 1400 : 1100);
+  if (isNew) { growBars(); rowsEnter = true; }
+}
+// New route: the hour bars rise from the baseline, left to right, like the forecast filling in.
+function growBars() {
+  if (reduceMotion) return;
+  const bars = [...$('#bars').children];
+  const gap = Math.min(14, 420 / bars.length);
+  bars.forEach((b, k) => b.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 520, delay: 120 + k * gap, easing: EASE, fill: 'backwards' }));
+}
+let rowsEnter = false;
+function animateRows() {
+  if (!rowsEnter) return;
+  rowsEnter = false;
+  [...$('#rows').children].slice(0, 10).forEach((li, k) => enter(li, { y: 10, dur: 360, delay: 160 + k * 40 }));
 }
 
 function padding() {
   if (document.body.classList.contains('onb')) {
     const live = $('#ob-live') || document.querySelector('.ob-live');
-    const panel = $('#onboard').getBoundingClientRect();
-    const top = live.getBoundingClientRect().bottom + 24;
-    if (desktop.matches) return { top: 60, left: panel.right + 60, right: 80, bottom: 60 };
-    return { top, left: 40, right: 40, bottom: innerHeight - panel.top + 28 };
+    // Measure the layout boxes, not the on-screen ones: the panel may still be sliding in.
+    const panel = $('#onboard');
+    const top = live.offsetTop + live.offsetHeight + 24;
+    if (desktop.matches) return { top: 60, left: panel.offsetLeft + panel.offsetWidth + 60, right: 80, bottom: 60 };
+    return { top, left: 40, right: 40, bottom: panel.offsetHeight + 28 };
   }
   const top = $('.top').getBoundingClientRect().bottom + 16;
   if (desktop.matches) return { top: 60, left: 450, right: 80, bottom: 60 };
@@ -114,9 +146,10 @@ function render() {
   $('#leave-label').textContent = state.view === 'commute' ? 'Leaving at' : 'Time';
   $('#hour').setAttribute('aria-label', state.view === 'commute' ? 'Departure time' : 'Time');
 
-  if (!state.playing) { mapView.paint(drawnSegs.map((s) => COLORS[score(d, s, i).level]), state.road); placePlayhead(i, true); }
+  if (!state.playing) { paintTo(drawnSegs.map((s) => COLORS[score(d, s, i).level])); placePlayhead(i, true); }
   [...$('#bars').children].forEach((b, k) => b.classList.toggle('on', k === i - d.windowStart));
   if (state.view === 'commute') renderDrive(d, i); else renderPlow(d, i);
+  animateRows();
   syncSheetHeight();
 }
 
@@ -125,15 +158,22 @@ function setVerdict(level, title, sub, iconId = ICONS[level]) {
   const badge = $('#badge');
   badge.style.backgroundColor = COLORS[level];
   if (badge.dataset.icon !== iconId) { badge.innerHTML = icon(iconId); badge.dataset.icon = iconId; }
-  if ($('#v-title').innerHTML !== title) $('#v-title').innerHTML = title;
-  if ($('#v-sub').innerHTML !== sub) $('#v-sub').innerHTML = sub;
+  // The badge gives a small pulse when the risk level changes, so the change is noticed.
+  if (badge.dataset.level !== String(level)) {
+    if (badge.dataset.level !== undefined && !reduceMotion) badge.animate([{ transform: 'scale(.78)' }, { transform: 'scale(1.06)', offset: .6 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
+    badge.dataset.level = level;
+  }
+  if ($('#v-title').innerHTML !== title) { $('#v-title').innerHTML = title; enter($('#v-title'), { y: 5, from: .15 }); }
+  if ($('#v-sub').innerHTML !== sub) { $('#v-sub').innerHTML = sub; enter($('#v-sub'), { y: 4, from: .15, delay: 40 }); }
 }
 
 // One clear next step, shown apart from the answer. tone: good | warn | bad. jump: hour index to show.
 function setReco(tone, text, jump) {
   const box = $('#reco');
+  const was = box.hidden ? '' : $('#reco-text').innerHTML;
   box.hidden = !text;
   if (!text) return;
+  if (was !== text) queueMicrotask(() => enter(box, { y: 6, scale: .98, from: was ? .3 : 0 }));
   box.className = `reco ${tone === 'good' ? '' : tone}`;
   const ico = tone === 'good' ? 'i-check' : tone === 'warn' ? 'i-history' : 'i-alert';
   $('#reco-ico').innerHTML = `<use href="#${ico}"/>`;
@@ -155,7 +195,23 @@ function paintAt(t) {
   const d = ds();
   const h = Math.floor(t); const f = t - h;
   const next = Math.min(h + 1, d.windowEnd);
-  mapView.paint(drawnSegs.map((s) => mix(COLORS[score(d, s, h).level], COLORS[score(d, s, next).level], f * f * (3 - 2 * f))), state.road);
+  cancelAnimationFrame(tweenRaf);
+  shown = drawnSegs.map((s) => mix(COLORS[score(d, s, h).level], COLORS[score(d, s, next).level], f * f * (3 - 2 * f)));
+  mapView.paint(shown, state.road);
+}
+// Jumping to another hour: the road fades to its new colors instead of snapping.
+let shown = null; let tweenRaf = 0;
+function paintTo(target) {
+  cancelAnimationFrame(tweenRaf);
+  if (reduceMotion || !shown || shown.length !== target.length) { shown = target; mapView.paint(target, state.road); return; }
+  const from = shown; const t0 = performance.now();
+  const frame = (now) => {
+    const x = Math.min(1, (now - t0) / 340); const e = 1 - Math.pow(1 - x, 3);
+    shown = from.map((c, i) => mix(c, target[i], e));
+    mapView.paint(shown, state.road);
+    if (x < 1) tweenRaf = requestAnimationFrame(frame);
+  };
+  tweenRaf = requestAnimationFrame(frame);
 }
 function placePlayhead(t, glide) {
   const d = ds();
@@ -457,6 +513,7 @@ function setSource(src) {
 // Search form: Google Maps-style pickers. Nothing is guessed: you choose a real place from the list.
 function openTrip() {
   $('#pill').hidden = true; $('#trip').hidden = false; $('#pill').setAttribute('aria-expanded', 'true');
+  enter($('#trip'), { y: -8, scale: .98, dur: 300 });
   $('#status').textContent = '';
   (picked.to ? $('#from') : $('#to')).focus();
   // If location was already allowed, quietly use it to rank nearby places first. Never prompts here.
@@ -464,7 +521,9 @@ function openTrip() {
 }
 function closeTrip() {
   closeLists();
+  const wasOpen = !$('#trip').hidden;
   $('#trip').hidden = true; $('#pill').hidden = false; $('#pill').setAttribute('aria-expanded', 'false');
+  if (wasOpen) enter($('#pill'), { y: 0, scale: .97, dur: 240 });
 }
 $('#pill').addEventListener('click', openTrip);
 $('#trip-close').addEventListener('click', closeTrip);
@@ -509,7 +568,9 @@ function showList(field, items, message) {
       ${icon(p.here ? 'i-locate' : p.search ? 'i-search' : 'i-pin')}<span><b>${esc(p.title)}</b>${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span></li>`).join('')
     + (message ? `<li class="empty" aria-disabled="true">${message}</li>` : '');
   const open = items.length > 0 || !!message;
+  const appearing = open && list.hidden;
   list.hidden = !open;
+  if (appearing) enter(list, { y: -4, dur: 200 });
   $(`#${field}`).setAttribute('aria-expanded', String(open));
 }
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -616,6 +677,7 @@ $('#trip').addEventListener('submit', async (e) => {
     return;
   }
   btn.disabled = true;
+  $('#trip').classList.add('busy');
   try {
     let a = picked.from;
     if (a.here) {
@@ -645,6 +707,7 @@ $('#trip').addEventListener('submit', async (e) => {
     $('#to-replay').addEventListener('click', (ev) => { ev.preventDefault(); closeTrip(); setSource('replay'); });
   } finally {
     btn.disabled = false;
+    $('#trip').classList.remove('busy');
   }
 });
 
@@ -716,6 +779,7 @@ function watchStorm() {
   $('#mode-text').innerHTML = '<b>Replay</b> · watch Dec 23, 2022 unfold';
   play(s + 10, () => {
     $('#mode-text').innerHTML = '<b>That really happened</b> · Dec 23, 2022';
+    enter($('.mode'), { y: 4, scale: .98 });
     $('#mode-btn').textContent = 'Try your drive';
     $('#mode-btn').dataset.action = 'try';
   }, 1100);
@@ -744,7 +808,10 @@ function applyTheme(t) {
   COLORS = PALETTE[t];
   document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#202124' : '#ffffff';
   const btn = $('#theme');
+  const swapIcon = btn.dataset.t && btn.dataset.t !== t;
+  btn.dataset.t = t;
   btn.innerHTML = icon(t === 'dark' ? 'i-sun' : 'i-moon');
+  if (swapIcon && !reduceMotion) btn.firstElementChild.animate([{ transform: 'rotate(-90deg) scale(.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: EASE });
   btn.setAttribute('aria-label', t === 'dark' ? 'Switch to light map' : 'Switch to dark map');
   mapView.setTheme(t);
   if (ds()) { buildBars(); render(); }

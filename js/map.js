@@ -32,6 +32,10 @@ export function createMap(container, { onSegmentClick, tooltip, theme = 'light' 
   let segments = [];
   let routeData = { type: 'FeatureCollection', features: [] };
   let pinData = { type: 'FeatureCollection', features: [] };
+  // Route draw-in: how much of the route (0..1 of its length) is on screen, plus the last paint.
+  let progress = 1;
+  let lengths = []; let total = 0;
+  let lastColors = null; let lastSel = null; let pinsOn = false; let revealRaf = 0;
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: true, offset: 10, className: 'seg-pop', maxWidth: '260px' });
 
   // Runs on the first style and again after every theme switch (a new style drops our layers).
@@ -81,7 +85,44 @@ export function createMap(container, { onSegmentClick, tooltip, theme = 'light' 
     onSegmentClick(seg);
   });
 
-  const toFeature = (s, i, level = 0) => ({ type: 'Feature', properties: { i, level, sel: 0, dim: 0 }, geometry: { type: 'LineString', coordinates: s.coords.map(([lat, lon]) => [lon, lat]) } });
+  // Length of each piece of road, in rough screen-independent units, so the line draws at an even speed.
+  const step = (a, b) => Math.hypot((b[1] - a[1]) * Math.cos((a[0] * Math.PI) / 180), b[0] - a[0]);
+  function measure() {
+    lengths = segments.map((s) => { let L = 0; for (let k = 1; k < s.coords.length; k++) L += step(s.coords[k - 1], s.coords[k]); return L; });
+    total = lengths.reduce((x, y) => x + y, 0);
+  }
+  // The visible part of piece i at the current progress (null if the line hasn't reached it yet).
+  function visible(i) {
+    const c = segments[i].coords;
+    if (progress >= 1) return c;
+    let start = 0; for (let k = 0; k < i; k++) start += lengths[k];
+    let left = progress * total - start;
+    if (left <= 0) return null;
+    if (left >= lengths[i]) return c;
+    const out = [c[0]];
+    for (let k = 1; k < c.length; k++) {
+      const d = step(c[k - 1], c[k]);
+      if (d >= left) { const f = d ? left / d : 0; out.push([c[k - 1][0] + (c[k][0] - c[k - 1][0]) * f, c[k - 1][1] + (c[k][1] - c[k - 1][1]) * f]); break; }
+      out.push(c[k]); left -= d;
+    }
+    return out.length > 1 ? out : null;
+  }
+  function build() {
+    const features = [];
+    segments.forEach((s, i) => {
+      const c = visible(i);
+      if (!c) return;
+      features.push({ type: 'Feature', properties: {
+        i, color: lastColors?.[i], sel: lastSel && s.road === lastSel ? 1 : 0, dim: lastSel && s.road !== lastSel ? 1 : 0,
+      }, geometry: { type: 'LineString', coordinates: c.map(([lat, lon]) => [lon, lat]) } });
+    });
+    routeData = { type: 'FeatureCollection', features };
+    const pt = (c) => ({ type: 'Point', coordinates: [c[1], c[0]] });
+    pinData = { type: 'FeatureCollection', features: pinsOn && segments.length ? [
+      { type: 'Feature', properties: { kind: 'start' }, geometry: pt(segments[0].coords[0]) },
+      ...(progress >= 1 ? [{ type: 'Feature', properties: { kind: 'end' }, geometry: pt(segments.at(-1).coords.at(-1)) }] : []),
+    ] : [] };
+  }
   const push = () => { map.getSource('route')?.setData(routeData); map.getSource('pins')?.setData(pinData); };
 
   return {
@@ -97,30 +138,38 @@ export function createMap(container, { onSegmentClick, tooltip, theme = 'light' 
     },
     setRoute(segs, withPins) {
       segments = segs;
+      pinsOn = withPins;
+      lastColors = null; lastSel = null;
       popup.remove();
-      routeData = { type: 'FeatureCollection', features: segs.map((s, i) => toFeature(s, i)) };
-      pinData = { type: 'FeatureCollection', features: withPins && segs.length ? [
-        { type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: [segs[0].coords[0][1], segs[0].coords[0][0]] } },
-        { type: 'Feature', properties: { kind: 'end' }, geometry: { type: 'Point', coordinates: [segs.at(-1).coords.at(-1)[1], segs.at(-1).coords.at(-1)[0]] } },
-      ] : [] };
+      measure();
+      build();
       push();
+    },
+    // Draw the route from start to finish along the roads, like ink, then drop the end pin.
+    reveal(ms = 1100) {
+      cancelAnimationFrame(revealRaf);
+      if (!segments.length || !total) { progress = 1; return; }
+      const t0 = performance.now();
+      const ease = (x) => 1 - Math.pow(1 - x, 3);
+      const frame = (now) => {
+        const x = Math.min(1, (now - t0) / ms);
+        progress = ease(x);
+        build(); push();
+        if (x < 1) revealRaf = requestAnimationFrame(frame);
+      };
+      progress = 0; build(); push();
+      revealRaf = requestAnimationFrame(frame);
     },
     // colors[i] (hex) for each segment; selected road name or null
     paint(colors, selected) {
-      routeData = { type: 'FeatureCollection', features: segments.map((s, i) => {
-        const f = toFeature(s, i);
-        f.properties.color = colors[i];
-        f.properties.sel = selected && s.road === selected ? 1 : 0;
-        f.properties.dim = selected && s.road !== selected ? 1 : 0;
-        return f;
-      }) };
-      push();
+      lastColors = colors; lastSel = selected;
+      build(); push();
     },
     fit(segs, padding, animate) {
       if (!segs.length) return;
       const b = new maplibregl.LngLatBounds();
       for (const s of segs) for (const [lat, lon] of s.coords) b.extend([lon, lat]);
-      map.fitBounds(b, { padding, maxZoom: 15, animate, duration: animate ? 600 : 0 });
+      map.fitBounds(b, { padding, maxZoom: 15, animate, duration: animate ? 900 : 0, easing: (x) => 1 - Math.pow(1 - x, 4) });
     },
   };
 }
