@@ -643,46 +643,13 @@ $('#trip').addEventListener('submit', async (e) => {
 
 $('#about-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); });
 
-/* ---------- onboarding: 4 swipeable screens ---------- */
+/* ---------- onboarding: one screen, three ways in ---------- */
 const ob = $('#onboard');
-const track = $('#ob-track');
-const slides = [...track.children];
-const dots = [...$('#ob-dots').children];
-let obIndex = 0;
-function obShow(i, smooth = true) {
-  obIndex = Math.max(0, Math.min(slides.length - 1, i));
-  track.scrollTo({ left: obIndex * track.clientWidth, behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
-  obSync();
-}
-function obSync() {
-  slides.forEach((sl, k) => sl.classList.toggle('is-active', k === obIndex));
-  slides.forEach((sl, k) => sl.inert = k !== obIndex);
-  dots.forEach((dt, k) => dt.setAttribute('aria-selected', String(k === obIndex)));
-  const last = obIndex === slides.length - 1;
-  $('#ob-next').hidden = last;
-  $('#ob-final').hidden = !last;
-}
-// Swiping (native scroll-snap) picks the screen; we just follow it.
-let obTimer;
-track.addEventListener('scroll', () => {
-  clearTimeout(obTimer);
-  obTimer = setTimeout(() => {
-    const i = Math.round(track.scrollLeft / track.clientWidth);
-    if (i !== obIndex) { obIndex = i; obSync(); }
-  }, 60);
-});
-dots.forEach((dt, k) => dt.addEventListener('click', () => obShow(k)));
-$('#ob-next').addEventListener('click', () => obShow(obIndex + 1));
-ob.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowRight') { e.preventDefault(); obShow(obIndex + 1); }
-  if (e.key === 'ArrowLeft') { e.preventDefault(); obShow(obIndex - 1); }
-});
 function openOnboard() {
   stop();
   closeTrip();
   ob.showModal();
-  obShow(0, false);
-  (obIndex === slides.length - 1 ? $('#ob-watch') : $('#ob-next')).focus();
+  $('#ob-watch').focus();
 }
 function closeOnboard() {
   if (ob.open) ob.close();
@@ -690,8 +657,16 @@ function closeOnboard() {
 }
 ob.addEventListener('cancel', () => { try { localStorage.setItem('fl:welcomed', '1'); } catch {} }); // Esc
 $('#ob-skip').addEventListener('click', closeOnboard);
-$('#ob-drive').addEventListener('click', () => { closeOnboard(); openTrip(); });
 $('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
+$('#ob-drive').addEventListener('click', () => { closeOnboard(); openTrip(); });
+$('#ob-plow').addEventListener('click', () => {
+  closeOnboard();
+  if (state.source !== 'replay') setSource('replay');
+  state.view = 'plow';
+  setPressed('[data-view]', (x) => x.dataset.view === 'plow');
+  state.hour = state.replay.windowStart + 6 + 6; // 6 AM: two hours before the bridges ice
+  refresh();
+});
 
 // The aha moment: watch the route turn red at the real flash freeze, then try your own drive.
 function watchStorm() {

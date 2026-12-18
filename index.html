@@ -112,65 +112,35 @@
     </footer>
   </main>
 
-  <dialog class="onboard" id="onboard" aria-labelledby="ob-h1">
+  <dialog class="onboard" id="onboard" aria-labelledby="ob-title">
     <div class="ob-top">
-      <span class="ob-brand"><img src="icon.svg" alt="" width="28" height="28">FreezeLine</span>
-      <button type="button" class="text-btn" id="ob-skip">Skip</button>
+      <span class="ob-brand"><img src="icon.svg" alt="" width="30" height="30">FreezeLine</span>
+      <button type="button" class="ob-skip" id="ob-skip">Skip</button>
     </div>
-    <div class="ob-track" id="ob-track">
-      <section class="ob-slide" aria-roledescription="slide" aria-label="1 of 4">
-        <div class="ob-art art-route" aria-hidden="true">
-          <svg viewBox="0 0 320 170">
-            <g class="streets"><path d="M0 40 H320 M0 120 H320 M60 0 V170 M190 0 V170 M262 0 V170 M0 160 L320 10"/></g>
-            <path class="r r0" pathLength="1" d="M30 140 C70 140 80 118 110 108"/>
-            <path class="r r1" pathLength="1" d="M110 108 C140 98 160 98 180 82"/>
-            <path class="r r2" pathLength="1" d="M180 82 C205 62 230 56 248 40 S280 26 292 28"/>
-            <circle class="pin a" cx="30" cy="140" r="7"/><circle class="pin b" cx="292" cy="28" r="7"/>
-          </svg>
-        </div>
-        <h2 id="ob-h1">See ice before you drive into it</h2>
-        <p>FreezeLine colors your route green, orange or red by how likely it is to ice, hour by hour.</p>
-      </section>
-      <section class="ob-slide" aria-roledescription="slide" aria-label="2 of 4">
-        <div class="ob-art art-bars" aria-hidden="true">
-          <div class="mini-head"><span>Leave by</span><b class="mini-time">7 AM</b></div>
-          <div class="mini-bars">
-            <i class="g" style="height:22%"></i><i class="g" style="height:24%"></i><i class="g" style="height:20%"></i><i class="g" style="height:26%"></i><i class="o" style="height:40%"></i><i class="o" style="height:46%"></i><i class="o" style="height:52%"></i><i class="r" style="height:88%"></i><i class="r" style="height:100%"></i><i class="r" style="height:100%"></i><i class="r" style="height:96%"></i><i class="r" style="height:100%"></i>
-            <span class="mini-head-line"></span>
-          </div>
-        </div>
-        <h2>Leave at the safest time</h2>
-        <p>Slide through the next 36 hours to see when your drive has the lowest ice risk.</p>
-      </section>
-      <section class="ob-slide" aria-roledescription="slide" aria-label="3 of 4">
-        <div class="ob-art art-list" aria-hidden="true">
-          <div class="mini-row"><span class="order">1</span><span>Buffalo Skyway <em>Bridge</em></span><b>Treat by 6 AM</b></div>
-          <div class="mini-row"><span class="order">2</span><span>Aurora Expressway</span><b>Treat by 6 AM</b></div>
-          <div class="mini-row"><span class="order">3</span><span>NY State Thruway</span><b>Treat by 6 AM</b></div>
-        </div>
-        <h2>Made for plow crews too</h2>
-        <p>Crews see which roads ice first and when to pre-treat them. Bridges go first, because they freeze first.</p>
-      </section>
-      <section class="ob-slide" aria-roledescription="slide" aria-label="4 of 4">
-        <div class="ob-art art-storm" aria-hidden="true">
-          <div class="step"><span class="when">7 AM</span><span class="temp">37°F</span><span class="what">Rain</span><i class="l1"></i></div>
-          <div class="step"><span class="when">8 AM</span><span class="temp">33°F</span><span class="what">Freezing drizzle</span><i class="l2"></i></div>
-          <div class="step"><span class="when">9 AM</span><span class="temp">26°F</span><span class="what">Flash freeze</span><i class="l2"></i></div>
-        </div>
-        <h2>Watch it happen for real</h2>
-        <p>On Dec 23, 2022, rain turned to ice across Buffalo in about an hour. Replay that morning with the real forecasts.</p>
-      </section>
+    <div class="ob-hero" aria-hidden="true">
+      <svg viewBox="0 0 340 290" class="ob-map">
+        <g class="ob-streets"><path d="M0 74H340M0 196H340M84 0V290M226 0V290M0 290L340 20"/></g>
+        <path class="ob-road" d="M56 214 C102 214 118 196 150 178 C186 152 214 146 240 122 C262 102 282 78 306 54"/>
+        <path class="ob-r g" pathLength="1" d="M56 214 C102 214 118 196 150 178 C186 152 214 146 240 122 C262 102 282 78 306 54"/>
+        <path class="ob-r o" pathLength="1" d="M150 178 C186 152 214 146 240 122 C262 102 282 78 306 54"/>
+        <path class="ob-r r" pathLength="1" d="M240 122 C262 102 282 78 306 54"/>
+        <path class="ob-glint" pathLength="1" d="M240 122 C262 102 282 78 306 54"/>
+        <g class="ob-frost"><path class="frost" style="--d:0s;transform-origin:246px 112px" d="M239.0 112.0L253.0 112.0M242.5 105.9L249.5 118.1M249.5 105.9L242.5 118.1"/><path class="frost" style="--d:0.12s;transform-origin:266px 92px" d="M261.0 92.0L271.0 92.0M263.5 87.7L268.5 96.3M268.5 87.7L263.5 96.3"/><path class="frost" style="--d:0.24s;transform-origin:287px 74px" d="M280.0 74.0L294.0 74.0M283.5 67.9L290.5 80.1M290.5 67.9L283.5 80.1"/><path class="frost" style="--d:0.36s;transform-origin:232px 128px" d="M227.0 128.0L237.0 128.0M229.5 123.7L234.5 132.3M234.5 123.7L229.5 132.3"/><path class="frost" style="--d:0.48s;transform-origin:300px 58px" d="M295.0 58.0L305.0 58.0M297.5 53.7L302.5 62.3M302.5 53.7L297.5 62.3"/><path class="frost" style="--d:0.6s;transform-origin:258px 118px" d="M254.0 118.0L262.0 118.0M256.0 114.5L260.0 121.5M260.0 114.5L256.0 121.5"/><path class="frost" style="--d:0.7s;transform-origin:279px 98px" d="M275.0 98.0L283.0 98.0M277.0 94.5L281.0 101.5M281.0 94.5L277.0 101.5"/></g>
+        <circle class="ob-pin a" cx="56" cy="214" r="9"/><circle class="ob-pin b" cx="306" cy="54" r="9"/>
+      </svg>
+      <span class="ob-clock"><span>6 AM</span><span>7 AM</span><span>8 AM</span></span>
+      <span class="ob-tag ice">Ice likely at 8 AM</span>
+      <span class="ob-tag leave">Leave by 7 AM</span>
     </div>
-    <div class="ob-foot">
-      <div class="ob-dots" id="ob-dots" role="tablist" aria-label="Intro screens">
-        <button type="button" role="tab" aria-label="Screen 1" aria-selected="true"></button><button type="button" role="tab" aria-label="Screen 2" aria-selected="false"></button><button type="button" role="tab" aria-label="Screen 3" aria-selected="false"></button><button type="button" role="tab" aria-label="Screen 4" aria-selected="false"></button>
-      </div>
-      <button type="button" class="primary" id="ob-next">Next</button>
-      <div class="ob-final" id="ob-final" hidden>
-        <button type="button" class="primary" id="ob-watch"><svg class="ico"><use href="#i-play"/></svg>Watch the storm</button>
-        <button type="button" class="secondary" id="ob-drive"><svg class="ico"><use href="#i-search"/></svg>Check my drive</button>
-      </div>
+    <h2 id="ob-title" class="ob-title">Black ice is invisible.<br>See it coming.</h2>
+    <p class="ob-lead">FreezeLine forecasts where your drive will ice over, hour by hour, and tells you when to leave.</p>
+    <p class="ob-q">What brings you here?</p>
+    <div class="ob-choices">
+      <button type="button" class="ob-choice hero" id="ob-watch"><span class="ob-ci"><svg class="ico"><use href="#i-play"/></svg></span><span><b>Watch a real storm</b><small>Buffalo flash freeze, 2022 · 10 sec</small></span></button>
+      <button type="button" class="ob-choice" id="ob-drive"><span class="ob-ci"><svg class="ico"><use href="#i-car"/></svg></span><span><b>Check my drive</b><small>Your commute, school or road trip</small></span></button>
+      <button type="button" class="ob-choice" id="ob-plow"><span class="ob-ci"><svg class="ico"><use href="#i-plow"/></svg></span><span><b>I clear roads</b><small>What to plow and salt first</small></span></button>
     </div>
+    <p class="ob-foot">Free · no account · icy roads cause about 1,300 US deaths a year (FHWA)</p>
   </dialog>
 
   <dialog id="about" class="about">
