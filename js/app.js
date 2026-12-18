@@ -757,6 +757,14 @@ $('#trip').addEventListener('submit', async (e) => {
 });
 
 $('#about-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); });
+$('#privacy-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); $('#safety').scrollIntoView({ block: 'start' }); });
+function syncForget() {
+  let has = false; try { has = !!localStorage.getItem('fl:trip'); } catch {}
+  $('#forget').disabled = !has;
+  $('#forget').textContent = has ? 'Forget my saved trip' : 'No trip saved on this device';
+}
+$('#about').addEventListener('toggle', syncForget);
+$('#forget').addEventListener('click', () => { try { localStorage.removeItem('fl:trip'); } catch {} syncForget(); });
 
 /* ---------- onboarding: the real map replays Dec 23, 2022 on a loop ---------- */
 const ob = $('#onboard');
