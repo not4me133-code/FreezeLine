@@ -1,0 +1,696 @@
+import { scoreHour, HIGH, ELEVATED, cToF } from './risk.js';
+import { suggest, route, forecast, reverse } from './live.js';
+import { createMap } from './map.js';
+
+const $ = (s) => document.querySelector(s);
+const PALETTE = { light: ['#1e8e3e', '#e8710a', '#d93025'], dark: ['#34a853', '#f29436', '#f2564a'] };
+const theme = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+let COLORS = PALETTE[theme()];
+const WORDS = ['Low ice risk', 'Watch for ice', 'Ice likely'];
+const ICONS = ['i-car', 'i-snow', 'i-alert'];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const desktop = matchMedia('(min-width: 900px)');
+
+const state = {
+  view: 'commute', // 'commute' | 'plow'
+  source: 'replay', // 'replay' | 'live'
+  replay: null,
+  live: null,
+  hour: 0,
+  road: null,
+  playing: null,
+};
+
+/* ---------- formatting (hours are local ISO strings like 2022-12-23T09:00) ---------- */
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const hourOf = (iso) => +iso.slice(11, 13);
+const clock = (iso) => { const h = hourOf(iso); return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`; };
+const tick = (iso) => { const h = hourOf(iso); return h === 0 ? '12a' : h === 12 ? '12p' : `${h % 12}${h < 12 ? 'a' : 'p'}`; };
+function day(iso) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return `${DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${MONTHS[m - 1]} ${d}`;
+}
+const mi = (m) => (m >= 9.95 ? m.toFixed(0) : m.toFixed(1));
+const degF = (c) => (c == null ? '–' : `${Math.round(cToF(c))}°F`);
+const icon = (id) => `<svg class="ico"><use href="#${id}"/></svg>`;
+
+/* ---------- data helpers ---------- */
+const ds = () => (state.source === 'replay' ? state.replay : state.live);
+// Each stretch is scored at the hour you'd reach it, not the hour you leave (matters on long drives).
+const score = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h + (seg.off || 0), d.hours.length - 1));
+function addArrivalOffsets(route) {
+  for (const s of route.segments) s.off = Math.floor(((s.startMi / route.miles) * route.minutes) / 60);
+  return route;
+}
+
+function roadRuns(segments) {
+  const runs = [];
+  segments.forEach((s, i) => {
+    const last = runs[runs.length - 1];
+    if (last && last.name === s.road) last.idx.push(i);
+    else runs.push({ name: s.road, idx: [i] });
+  });
+  return runs;
+}
+
+function corridors(d) {
+  if (d.corridors) return d.corridors;
+  const byRoad = new Map();
+  for (const s of d.route.segments) {
+    if (!byRoad.has(s.road)) byRoad.set(s.road, { id: s.road, name: s.road, segments: [] });
+    byRoad.get(s.road).segments.push(s);
+  }
+  return [...byRoad.values()].filter((k) => k.segments.reduce((a, s) => a + s.miles, 0) >= 0.3);
+}
+const activeSegments = (d) => (state.view === 'commute' ? d.route.segments : corridors(d).flatMap((k) => k.segments));
+
+/* ---------- map ---------- */
+const mapView = createMap('map', {
+  theme: theme(),
+  onSegmentClick: (seg) => selectRoad(seg.road),
+  tooltip: (seg) => {
+    const r = score(ds(), seg, state.hour);
+    return `<b>${seg.road}</b><br><span class="t${r.level}">${WORDS[r.level]}</span> · road ${degF(r.surface)}<br>${r.reason}`;
+  },
+});
+window.__freezeline = { map: mapView.map, state }; // for debugging in the console
+let drawnSegs = [];
+
+function draw() {
+  const d = ds();
+  drawnSegs = d ? activeSegments(d) : [];
+  mapView.setRoute(drawnSegs, state.view === 'commute');
+  fit();
+}
+
+function padding() {
+  const top = $('.top').getBoundingClientRect().bottom + 16;
+  if (desktop.matches) return { top: 60, left: 450, right: 80, bottom: 60 };
+  const sheetTop = $('#sheet').getBoundingClientRect().top;
+  return { top, left: 32, right: 32, bottom: innerHeight - sheetTop + 20 };
+}
+
+function fit(onlyRoad, animate = false) {
+  const pick = drawnSegs.filter((s) => !onlyRoad || s.road === onlyRoad);
+  setTimeout(() => mapView.fit(pick, padding(), animate && !reduceMotion), 0);
+}
+
+/* ---------- render ---------- */
+function render() {
+  const d = ds();
+  if (!d) return;
+  const i = state.hour;
+  const iso = d.hours[i];
+  $('#when').textContent = `${clock(iso)} · ${day(iso)}`;
+  $('#hour').setAttribute('aria-valuetext', `${clock(iso)}, ${day(iso)}`);
+  $('#leave-label').textContent = state.view === 'commute' ? 'Leaving at' : 'Time';
+  $('#hour').setAttribute('aria-label', state.view === 'commute' ? 'Departure time' : 'Time');
+
+  if (!state.playing) { mapView.paint(drawnSegs.map((s) => COLORS[score(d, s, i).level]), state.road); placePlayhead(i, true); }
+  [...$('#bars').children].forEach((b, k) => b.classList.toggle('on', k === i - d.windowStart));
+  if (state.view === 'commute') renderDrive(d, i); else renderPlow(d, i);
+}
+
+// Update the answer in place (not by rebuilding it), so the badge color can fade between levels.
+function setVerdict(level, title, sub, iconId = ICONS[level]) {
+  const badge = $('#badge');
+  badge.style.backgroundColor = COLORS[level];
+  if (badge.dataset.icon !== iconId) { badge.innerHTML = icon(iconId); badge.dataset.icon = iconId; }
+  if ($('#v-title').innerHTML !== title) $('#v-title').innerHTML = title;
+  if ($('#v-sub').innerHTML !== sub) $('#v-sub').innerHTML = sub;
+}
+
+// One clear next step, shown apart from the answer. tone: good | warn | bad. jump: hour index to show.
+function setReco(tone, text, jump) {
+  const box = $('#reco');
+  box.hidden = !text;
+  if (!text) return;
+  box.className = `reco ${tone === 'good' ? '' : tone}`;
+  const ico = tone === 'good' ? 'i-check' : tone === 'warn' ? 'i-history' : 'i-alert';
+  $('#reco-ico').innerHTML = `<use href="#${ico}"/>`;
+  $('#reco-text').innerHTML = text;
+  const btn = $('#reco-btn');
+  btn.hidden = jump == null || jump === state.hour;
+  if (!btn.hidden) { btn.textContent = 'Show'; btn.setAttribute('aria-label', `Show ${clock(ds().hours[jump])}`); btn.dataset.jump = jump; }
+}
+
+/* ---------- smooth playback ---------- */
+const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+function mix(a, b, f) {
+  if (a === b || f <= 0) return a;
+  const x = rgb(a); const y = rgb(b);
+  return '#' + x.map((v, k) => Math.round(v + (y[k] - v) * f).toString(16).padStart(2, '0')).join('');
+}
+// Paint the map at a fractional hour: each piece of road fades from this hour's color to the next.
+function paintAt(t) {
+  const d = ds();
+  const h = Math.floor(t); const f = t - h;
+  const next = Math.min(h + 1, d.windowEnd);
+  mapView.paint(drawnSegs.map((s) => mix(COLORS[score(d, s, h).level], COLORS[score(d, s, next).level], f * f * (3 - 2 * f))), state.road);
+}
+function placePlayhead(t, glide) {
+  const d = ds();
+  const n = d.windowEnd - d.windowStart + 1;
+  const ph = $('#playhead');
+  ph.classList.toggle('glide', !!glide);
+  ph.style.left = `${((t - d.windowStart + 0.5) / n) * 100}%`;
+}
+function clockAt(t) {
+  const d = ds();
+  const h = Math.floor(t); const iso = d.hours[h];
+  const hr = hourOf(iso); const min = Math.floor(((t - h) * 60) / 5) * 5;
+  return `${hr % 12 || 12}:${String(min).padStart(2, '0')} ${hr < 12 ? 'AM' : 'PM'} · ${day(iso)}`;
+}
+
+function renderDrive(d, i) {
+  const segs = d.route.segments;
+  const scores = segs.map((s) => score(d, s, i));
+  const m = [0, 0, 0];
+  segs.forEach((s, k) => { m[scores[k].level] += s.miles; });
+  const total = m[0] + m[1] + m[2];
+  const level = m[HIGH] > 0 ? HIGH : m[ELEVATED] > 0 ? ELEVATED : 0;
+  const whole = (x) => x >= total - 0.05;
+  const title = level === HIGH ? (whole(m[HIGH]) ? 'Ice likely the whole way' : `Ice likely on <span class="num">${mi(m[HIGH])}</span> of <span class="num">${mi(total)}</span> mi`)
+    : level === ELEVATED ? (whole(m[ELEVATED]) ? 'Watch for ice the whole way' : `Watch for ice on <span class="num">${mi(m[ELEVATED])}</span> of <span class="num">${mi(total)}</span> mi`)
+      : 'Low ice risk the whole way';
+
+  const [a, b] = [d.windowStart, d.windowEnd];
+  const highAt = (h) => segs.some((s) => score(d, s, h).level === HIGH);
+  const sub = `If you leave at <b>${clock(d.hours[i])}</b> · <span class="num">${mi(total)}</span> mi drive`;
+  setVerdict(level, title, sub);
+  if (!highAt(i)) {
+    let next = -1;
+    for (let h = i + 1; h <= b; h++) if (highAt(h)) { next = h; break; }
+    if (next > 0) setReco('warn', `Ice starts around <b>${clock(d.hours[next])}</b>. Leave before then.`, next);
+    else setReco('good', level === ELEVATED ? 'No ice likely in this forecast. Just watch for slick spots.' : `No ice expected in the next ${b - i} hours.`);
+  } else {
+    let before = -1; let after = -1;
+    for (let h = i - 1; h >= a; h--) if (!highAt(h)) { before = h; break; }
+    for (let h = i + 1; h <= b; h++) if (!highAt(h)) { after = h; break; }
+    if (before >= 0) setReco('good', `Best time to leave: <b>by ${clock(d.hours[before])}</b>`, before);
+    else if (after >= 0) setReco('good', `Lower risk if you leave <b>after ${clock(d.hours[after])}</b>`, after);
+    else setReco('bad', 'Ice for this whole forecast. Stay off the road if you can.');
+  }
+
+  $('#list-title').textContent = 'Roads on this drive';
+  $('#rows').innerHTML = roadRuns(segs).map((run) => {
+    const rs = run.idx.map((k) => scores[k]);
+    const lvl = Math.max(...rs.map((r) => r.level));
+    const r = rs.find((x) => x.level === lvl);
+    const miles = run.idx.reduce((s, k) => s + segs[k].miles, 0);
+    return rowHTML(run.name, lvl, `${mi(miles)} mi · ${lvl ? r.short.toLowerCase() : 'no ice expected'}`, `<span class="t${lvl}">${lvl === HIGH ? 'Ice' : lvl === ELEVATED ? 'Watch' : 'Low'}</span>`);
+  }).join('');
+}
+
+function rankCorridors(d) {
+  const [a, b] = [d.windowStart, d.windowEnd];
+  return corridors(d).map((k) => {
+    let first = -1;
+    for (let h = a; h <= b; h++) if (k.segments.some((s) => score(d, s, h).level === HIGH)) { first = h; break; }
+    const len = k.segments.reduce((x, s) => x + s.miles, 0);
+    const share = first < 0 ? 0 : k.segments.filter((s) => score(d, s, first).level === HIGH).reduce((x, s) => x + s.miles, 0) / len;
+    const why = first < 0 ? null : k.segments.map((s) => score(d, s, first)).find((r) => r.level === HIGH).reason;
+    return { k, first, share, why };
+  }).sort((x, y) => (x.first < 0) - (y.first < 0) || x.first - y.first || (y.k.bridge ? 1 : 0) - (x.k.bridge ? 1 : 0) || y.share - x.share);
+}
+
+function renderPlow(d, i) {
+  const ranked = state.ranked || (state.ranked = rankCorridors(d));
+  const icing = ranked.filter((r) => r.first >= 0);
+  const top = icing[0];
+  if (top) {
+    const pre = Math.max(d.windowStart, top.first - 2);
+    setVerdict(HIGH, `Treat ${top.k.name} first`,
+      `Ice likely there at <b>${clock(d.hours[top.first])}</b>${top.k.bridge ? '. It’s a bridge, and bridges freeze first' : ''}.`, 'i-plow');
+    setReco('warn', `Pre-treat it <b>by ${clock(d.hours[pre])}</b>`, pre);
+  } else {
+    setVerdict(0, 'No roads reach ice risk', 'Forecasts update every hour. Check back tonight.', 'i-plow');
+    setReco(null, '');
+  }
+  $('#list-title').textContent = `Treatment order · ${icing.length} of ${ranked.length} roads ice over`;
+  $('#rows').innerHTML = ranked.map((r, n) => {
+    const now = Math.max(...r.k.segments.map((s) => score(d, s, i).level));
+    const sub = r.first < 0 ? 'No ice risk in this forecast'
+      : `Treat by ${clock(d.hours[Math.max(d.windowStart, r.first - 2)])} · ${Math.round(r.share * 100)}% ices at once`;
+    const name = `<span class="order">${n + 1}</span>${r.k.name}${r.k.bridge ? '<span class="tag">Bridge</span>' : ''}`;
+    return rowHTML(name, now, sub, r.first < 0 ? '–' : `Ice ${clock(d.hours[r.first])}`, r.k.segments[0].road);
+  }).join('');
+}
+
+function rowHTML(name, lvl, sub, end, key) {
+  const roadKey = key || name;
+  return `<li><button type="button" class="row" data-road="${encodeURIComponent(roadKey)}" aria-current="${state.road === roadKey}">
+    <span class="dot" style="background:${COLORS[lvl]}" aria-hidden="true"></span>
+    <span><span class="row-name">${name}</span><span class="row-sub">${sub}</span></span>
+    <span class="row-end">${end}</span></button></li>`;
+}
+
+function buildBars() {
+  const d = ds();
+  const segs = activeSegments(d);
+  const total = segs.reduce((x, s) => x + s.miles, 0);
+  let html = '';
+  for (let h = d.windowStart; h <= d.windowEnd; h++) {
+    const m = [0, 0, 0];
+    let lv = 0;
+    for (const s of segs) { const l = score(d, s, h).level; m[l] += s.miles; lv = Math.max(lv, l); }
+    const height = 18 + 82 * Math.min(1, (m[HIGH] + 0.45 * m[ELEVATED]) / total);
+    html += `<i style="height:${height}%;background:${COLORS[lv]}"></i>`;
+  }
+  $('#bars').innerHTML = html;
+  const span = d.windowEnd - d.windowStart;
+  const ticks = [];
+  for (let h = d.windowStart; h <= d.windowEnd; h++) {
+    if (hourOf(d.hours[h]) % 6 === 0 && h - d.windowStart > 1 && d.windowEnd - h > 1) {
+      ticks.push(`<span style="left:${((h - d.windowStart + 0.5) / (span + 1)) * 100}%">${tick(d.hours[h])}</span>`);
+    }
+  }
+  $('#ticks').innerHTML = ticks.join('');
+  const slider = $('#hour');
+  slider.min = d.windowStart; slider.max = d.windowEnd; slider.value = state.hour;
+}
+
+function note() {
+  const replay = state.source === 'replay';
+  $('#mode-ico').innerHTML = `<use href="#${replay ? 'i-history' : 'i-locate'}"/>`;
+  $('#mode-text').innerHTML = replay ? '<b>Replay</b> · Dec 23, 2022' : '<b>Live</b> · next 36 hours';
+  $('#mode-btn').textContent = replay ? 'Exit replay' : 'Change trip';
+  $('#mode-btn').dataset.action = replay ? 'exit' : 'change';
+  $('#pill-text').innerHTML = state.source === 'replay' ? '<b>Downtown Buffalo</b> to <b>UB North</b>'
+    : state.live ? `<b>${state.live.route.from}</b> to <b>${state.live.route.to}</b>` : 'Where are you driving?';
+}
+
+/* ---------- interactions ---------- */
+function selectRoad(name) {
+  state.road = state.road === name ? null : name;
+  render();
+  fit(state.road || undefined, true);
+}
+
+function setHour(h) {
+  const d = ds();
+  state.hour = Math.min(d.windowEnd, Math.max(d.windowStart, h));
+  $('#hour').value = state.hour;
+  render();
+}
+
+function stop() {
+  const was = state.playing;
+  cancelAnimationFrame(state.playing); clearInterval(state.playing);
+  state.playing = null;
+  $('#play').innerHTML = icon('i-play');
+  $('#play').setAttribute('aria-label', 'Play through the hours');
+  if (was && ds()) render(); // settle on the whole hour
+}
+// Time-lapse: time flows continuously, colors blend, and the sheet updates as each hour arrives.
+function play(until, onDone, msPerHour = 650) {
+  const d = ds();
+  if (!d) return;
+  const end = Math.min(until ?? d.windowEnd, d.windowEnd);
+  if (state.hour >= end) setHour(d.windowStart);
+  $('#play').innerHTML = icon('i-pause');
+  $('#play').setAttribute('aria-label', 'Pause');
+  if (reduceMotion) { // step hour by hour, no blending
+    state.playing = setInterval(() => { if (state.hour >= end) { stop(); onDone?.(); } else setHour(state.hour + 1); }, msPerHour * 1.4);
+    return;
+  }
+  let t = state.hour;
+  let last = performance.now();
+  const frame = (now) => {
+    t = Math.min(end, t + (now - last) / msPerHour);
+    last = now;
+    if (Math.floor(t) !== state.hour) { state.hour = Math.floor(t); $('#hour').value = state.hour; render(); }
+    paintAt(t);
+    placePlayhead(t, false);
+    $('#when').textContent = clockAt(t);
+    if (t >= end) { state.playing = null; stop(); onDone?.(); return; }
+    state.playing = requestAnimationFrame(frame);
+  };
+  state.playing = requestAnimationFrame(frame);
+}
+$('#play').addEventListener('click', () => (state.playing ? stop() : play()));
+$('#hour').addEventListener('input', (e) => { stop(); setHour(+e.target.value); });
+$('#rows').addEventListener('click', (e) => {
+  const btn = e.target.closest('.row');
+  if (btn) selectRoad(decodeURIComponent(btn.dataset.road));
+});
+$('#recenter').addEventListener('click', () => { state.road = null; render(); fit(undefined, true); });
+
+// Bottom sheet: tap or drag the grip.
+const sheet = $('#sheet');
+function setSheet(full) {
+  sheet.dataset.state = full ? 'full' : 'peek';
+  $('#grip').setAttribute('aria-expanded', String(full));
+  $('#grip').setAttribute('aria-label', full ? 'Show less' : 'Show more');
+  if (!full) sheet.scrollTop = 0;
+}
+let dragY = null;
+$('#grip').addEventListener('pointerdown', (e) => { dragY = e.clientY; });
+addEventListener('pointercancel', () => { dragY = null; });
+// Keyboard users tabbing into the list get the full sheet, so focus is never hidden.
+sheet.addEventListener('focusin', (e) => { if (!desktop.matches && sheet.dataset.state !== 'full' && e.target.closest('.rows, .fine')) setSheet(true); });
+addEventListener('pointerup', (e) => {
+  if (dragY == null) return;
+  const dy = e.clientY - dragY;
+  dragY = null;
+  if (Math.abs(dy) < 8) setSheet(sheet.dataset.state !== 'full');
+  else setSheet(dy < 0);
+});
+
+function setPressed(sel, on) { document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(on(b)))); }
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+  state.view = b.dataset.view; state.road = null;
+  setPressed('[data-view]', (x) => x.dataset.view === state.view);
+  refresh();
+}));
+$('#mode-btn').addEventListener('click', () => {
+  const act = $('#mode-btn').dataset.action;
+  if (act === 'exit') setSource('live');
+  else if (act === 'try' || act === 'change') openTrip();
+});
+$('#reco-btn').addEventListener('click', () => { stop(); setHour(+$('#reco-btn').dataset.jump); });
+$('#empty-search').addEventListener('click', openTrip);
+$('#empty-replay').addEventListener('click', () => setSource('replay'));
+function setSource(src) {
+  state.source = src; state.road = null; state.ranked = null;
+  refresh();
+}
+
+// Search form: Google Maps-style pickers. Nothing is guessed: you choose a real place from the list.
+function openTrip() {
+  $('#pill').hidden = true; $('#trip').hidden = false; $('#pill').setAttribute('aria-expanded', 'true');
+  $('#status').textContent = '';
+  (picked.to ? $('#from') : $('#to')).focus();
+  // If location was already allowed, quietly use it to rank nearby places first. Never prompts here.
+  navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') myLocation().catch(() => {}); }).catch(() => {});
+}
+function closeTrip() {
+  closeLists();
+  $('#trip').hidden = true; $('#pill').hidden = false; $('#pill').setAttribute('aria-expanded', 'false');
+}
+$('#pill').addEventListener('click', openTrip);
+$('#trip-close').addEventListener('click', closeTrip);
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('#trip').hidden) return;
+  if (document.querySelector('.suggest:not([hidden])')) closeLists(); else closeTrip();
+});
+
+let lastFix = null; // the user's last known position, used to rank nearby places first
+function myLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('This device can’t share its location. Search for a starting place instead.'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => { lastFix = { lat: p.coords.latitude, lon: p.coords.longitude }; resolve(lastFix); },
+      () => reject(new Error('Location is turned off. Search for a starting place instead.')),
+      { timeout: 8000, maximumAge: 300000 },
+    );
+  });
+}
+
+const picked = { from: null, to: null }; // { lat, lon, label } or { here: true }
+const options = { from: [], to: [] };
+const active = { from: -1, to: -1 };
+const timers = {};
+const aborts = {};
+
+function near(field) {
+  const other = picked[field === 'from' ? 'to' : 'from'];
+  if (other && !other.here) return other;
+  if (lastFix) return lastFix;
+  if (state.source === 'live' && state.live) { const c = mapView.map.getCenter(); return { lat: c.lat, lon: c.lng }; }
+  return null; // no idea where the user is: search the whole US instead of favoring the replay city
+}
+function closeLists() {
+  for (const f of ['from', 'to']) { $(`#${f}-list`).hidden = true; $(`#${f}`).setAttribute('aria-expanded', 'false'); $(`#${f}`).removeAttribute('aria-activedescendant'); active[f] = -1; }
+}
+function showList(field, items, message) {
+  const list = $(`#${field}-list`);
+  options[field] = items;
+  active[field] = -1;
+  list.innerHTML = items.map((p, k) => `<li role="option" id="${field}-opt-${k}" aria-selected="false" class="${p.here ? 'here' : ''}">
+      ${icon(p.here ? 'i-locate' : 'i-pin')}<span><b>${esc(p.title)}</b>${p.subtitle ? `<small>${esc(p.subtitle)}</small>` : ''}</span></li>`).join('')
+    + (message ? `<li class="empty" aria-disabled="true">${message}</li>` : '');
+  const open = items.length > 0 || !!message;
+  list.hidden = !open;
+  $(`#${field}`).setAttribute('aria-expanded', String(open));
+}
+const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const HERE = { here: true, title: 'Your location', subtitle: 'Use this device’s location' };
+
+function choose(field, k) {
+  const p = options[field][k];
+  if (!p) return;
+  picked[field] = p.here ? { here: true, label: 'Your location' } : { lat: p.lat, lon: p.lon, label: p.label };
+  if (p.here) myLocation().catch(() => {}); // asks for location now, when the user chose it
+  const input = $(`#${field}`);
+  input.value = p.here ? 'Your location' : p.label;
+  input.classList.add('picked');
+  closeLists();
+  $('#status').textContent = '';
+  if (field === 'from' && !picked.to) $('#to').focus();
+  else if (field === 'to' && !picked.from && !$('#from').value.trim()) $('#from').focus();
+}
+
+async function lookup(field) {
+  const q = $(`#${field}`).value.trim();
+  aborts[field]?.abort();
+  if (q.length < 3) { showList(field, field === 'from' ? [HERE] : [], q ? 'Keep typing…' : ''); return; }
+  aborts[field] = new AbortController();
+  try {
+    const items = await suggest(q, near(field), aborts[field].signal);
+    showList(field, field === 'from' ? [HERE, ...items] : items, items.length ? '' : 'No matches. Try adding the town or state.');
+  } catch (err) {
+    if (err.name !== 'AbortError') showList(field, [], err.message);
+  }
+}
+
+for (const field of ['from', 'to']) {
+  const input = $(`#${field}`);
+  input.addEventListener('input', () => {
+    picked[field] = null;
+    input.classList.remove('picked');
+    clearTimeout(timers[field]);
+    timers[field] = setTimeout(() => lookup(field), 250);
+  });
+  input.addEventListener('focus', () => {
+    if (picked[field]) { input.select(); return; }
+    if (field === 'from' && !input.value.trim()) showList('from', [HERE]);
+    else if (input.value.trim().length >= 3) lookup(field);
+  });
+  input.addEventListener('keydown', (e) => {
+    const n = options[field].length;
+    if ($(`#${field}-list`).hidden || !n) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      active[field] = (active[field] + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      [...$(`#${field}-list`).querySelectorAll('[role=option]')].forEach((li, k) => li.setAttribute('aria-selected', String(k === active[field])));
+      input.setAttribute('aria-activedescendant', `${field}-opt-${active[field]}`);
+      $(`#${field}-opt-${active[field]}`).scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && active[field] >= 0) {
+      e.preventDefault();
+      choose(field, active[field]);
+    }
+  });
+  // pointerdown so the choice lands before the input loses focus
+  $(`#${field}-list`).addEventListener('pointerdown', (e) => {
+    const li = e.target.closest('[role=option]');
+    if (!li) return;
+    e.preventDefault();
+    choose(field, +li.id.split('-').pop());
+  });
+}
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.field')) closeLists(); });
+
+$('#trip').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('.primary');
+  const status = $('#status');
+  status.classList.remove('err');
+  // No guessing: a typed place must be chosen from the list. An empty "From" means your location.
+  if (!picked.from && !$('#from').value.trim()) picked.from = { here: true, label: 'Your location' };
+  for (const [field, what] of [['from', 'starting point'], ['to', 'destination']]) {
+    if (picked[field]) continue;
+    status.classList.add('err');
+    status.textContent = $(`#${field}`).value.trim() ? `Pick your ${what} from the list.` : `Search for your ${what}.`;
+    $(`#${field}`).focus();
+    if ($(`#${field}`).value.trim().length >= 3) lookup(field);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    let a = picked.from;
+    if (a.here) {
+      status.textContent = 'Finding your location…';
+      const p = await myLocation();
+      a = { ...p, label: await reverse(p).catch(() => 'Your location') };
+    }
+    const b = picked.to;
+    status.textContent = 'Finding the route…';
+    const r = await route(a, b);
+    status.textContent = 'Checking the hourly forecast along the way…';
+    const w = await forecast(r.segments);
+    state.live = {
+      hours: w.hours,
+      points: w.points,
+      windowStart: w.nowIndex,
+      windowEnd: Math.min(w.hours.length - 1, w.nowIndex + 35),
+      route: addArrivalOffsets({ from: a.label.split(',')[0], to: b.label.split(',')[0], miles: r.miles, minutes: r.minutes, segments: r.segments }),
+    };
+    state.hour = w.nowIndex;
+    status.textContent = '';
+    closeTrip();
+    setSource('live');
+  } catch (err) {
+    status.classList.add('err');
+    status.innerHTML = `${esc(err.message)} <a href="#" id="to-replay">See the Buffalo storm replay</a>`;
+    $('#to-replay').addEventListener('click', (ev) => { ev.preventDefault(); closeTrip(); setSource('replay'); });
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#about-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); });
+
+/* ---------- onboarding: 4 swipeable screens ---------- */
+const ob = $('#onboard');
+const track = $('#ob-track');
+const slides = [...track.children];
+const dots = [...$('#ob-dots').children];
+let obIndex = 0;
+function obShow(i, smooth = true) {
+  obIndex = Math.max(0, Math.min(slides.length - 1, i));
+  track.scrollTo({ left: obIndex * track.clientWidth, behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+  obSync();
+}
+function obSync() {
+  slides.forEach((sl, k) => sl.classList.toggle('is-active', k === obIndex));
+  slides.forEach((sl, k) => sl.inert = k !== obIndex);
+  dots.forEach((dt, k) => dt.setAttribute('aria-selected', String(k === obIndex)));
+  const last = obIndex === slides.length - 1;
+  $('#ob-next').hidden = last;
+  $('#ob-final').hidden = !last;
+}
+// Swiping (native scroll-snap) picks the screen; we just follow it.
+let obTimer;
+track.addEventListener('scroll', () => {
+  clearTimeout(obTimer);
+  obTimer = setTimeout(() => {
+    const i = Math.round(track.scrollLeft / track.clientWidth);
+    if (i !== obIndex) { obIndex = i; obSync(); }
+  }, 60);
+});
+dots.forEach((dt, k) => dt.addEventListener('click', () => obShow(k)));
+$('#ob-next').addEventListener('click', () => obShow(obIndex + 1));
+ob.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { e.preventDefault(); obShow(obIndex + 1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); obShow(obIndex - 1); }
+});
+function openOnboard() {
+  stop();
+  closeTrip();
+  ob.showModal();
+  obShow(0, false);
+  (obIndex === slides.length - 1 ? $('#ob-watch') : $('#ob-next')).focus();
+}
+function closeOnboard() {
+  if (ob.open) ob.close();
+  try { localStorage.setItem('fl:welcomed', '1'); } catch {}
+}
+ob.addEventListener('cancel', () => { try { localStorage.setItem('fl:welcomed', '1'); } catch {} }); // Esc
+$('#ob-skip').addEventListener('click', closeOnboard);
+$('#ob-drive').addEventListener('click', () => { closeOnboard(); openTrip(); });
+$('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
+
+// The aha moment: watch the route turn red at the real flash freeze, then try your own drive.
+function watchStorm() {
+  if (state.view !== 'commute') { state.view = 'commute'; setPressed('[data-view]', (x) => x.dataset.view === 'commute'); }
+  if (state.source !== 'replay') setSource('replay'); else refresh();
+  setSheet(false);
+  const s = state.replay.windowStart + 6; // midnight, Dec 23
+  setHour(s + 4); // 4 AM: wet roads, above freezing
+  $('#mode-text').innerHTML = '<b>Replay</b> · watch Dec 23, 2022 unfold';
+  play(s + 10, () => {
+    $('#mode-text').innerHTML = '<b>That really happened</b> · Dec 23, 2022';
+    $('#mode-btn').textContent = 'Try your drive';
+    $('#mode-btn').dataset.action = 'try';
+  }, 1100);
+}
+$('#intro-link').addEventListener('click', (e) => { e.preventDefault(); openOnboard(); });
+
+function refresh() {
+  stop();
+  const d = ds();
+  note();
+  $('#empty').hidden = !!d;
+  if (!d) { sheet.dataset.mode = 'empty'; setSheet(false); drawnSegs = []; mapView.setRoute([], false); return; }
+  if (sheet.dataset.mode === 'empty') delete sheet.dataset.mode;
+  state.ranked = null;
+  state.hour = Math.min(d.windowEnd, Math.max(d.windowStart, state.hour));
+  buildBars();
+  draw();
+  render();
+}
+addEventListener('resize', () => fit(state.road || undefined));
+
+/* ---------- light / dark ---------- */
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  COLORS = PALETTE[t];
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#202124' : '#ffffff';
+  const btn = $('#theme');
+  btn.innerHTML = icon(t === 'dark' ? 'i-sun' : 'i-moon');
+  btn.setAttribute('aria-label', t === 'dark' ? 'Switch to light map' : 'Switch to dark map');
+  mapView.setTheme(t);
+  if (ds()) { buildBars(); render(); }
+}
+$('#theme').addEventListener('click', () => {
+  const next = theme() === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('fl:theme', next); } catch {}
+  applyTheme(next);
+});
+// Follow the phone's light/dark setting unless the user picked one.
+systemDark.addEventListener('change', (e) => { try { if (localStorage.getItem('fl:theme')) return; } catch {} applyTheme(e.matches ? 'dark' : 'light'); });
+applyTheme(theme());
+const syncZoom = () => mapView.showZoom(desktop.matches);
+// The side panel sits just below the search area, whatever its height (closed bar, open form, suggestions).
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--top-h', `${Math.round($('.top').getBoundingClientRect().bottom)}px`);
+}).observe($('.top'));
+desktop.addEventListener('change', syncZoom);
+
+/* ---------- boot ---------- */
+async function boot() {
+  await mapView.ready;
+  syncZoom();
+  const d = await (await fetch('data/buffalo-2022.json')).json();
+  const s = d.meta.startIndex;
+  const pretty = (n) => n.replace(/\((I|NY|US) (\d+)\)/, (_, p, num) => (p === 'I' ? `(I-${num})` : `(${p} ${num})`));
+  const seen = new Set();
+  const named = d.corridors
+    .filter((k) => k.miles >= 2)
+    .map((k) => ({ ...k, name: pretty(k.road || k.name) }))
+    .filter((k) => (seen.has(k.name) ? false : seen.add(k.name)));
+  state.replay = {
+    hours: d.meta.hours,
+    points: d.points,
+    windowStart: s - 6, // Dec 22, 6 PM
+    windowEnd: s + 23, // Dec 23, 11 PM
+    route: { from: 'Downtown Buffalo', to: 'UB North', miles: d.commute.miles, minutes: d.commute.minutes, segments: d.commute.segments },
+    corridors: named,
+  };
+  // Deep links for demos: ?hour=9 (hour of Dec 23 in the replay), ?view=plow, ?sheet=full
+  const q = new URLSearchParams(location.search);
+  state.hour = s + (q.has('hour') ? Math.max(-6, Math.min(23, +q.get('hour'))) : 6);
+  if (q.get('view') === 'plow') { state.view = 'plow'; setPressed('[data-view]', (x) => x.dataset.view === 'plow'); }
+  if (q.get('sheet') === 'full') setSheet(true);
+  if (q.get('theme') === 'dark' || q.get('theme') === 'light') applyTheme(q.get('theme'));
+  let welcomed = false;
+  try { welcomed = !!localStorage.getItem('fl:welcomed'); } catch {}
+  if (q.get('welcome') === '1' || (!welcomed && !q.has('hour') && !q.has('view'))) openOnboard();
+  refresh();
+}
+boot().catch((e) => {
+  setVerdict(1, 'Couldn’t load the storm replay', e.message);
+});

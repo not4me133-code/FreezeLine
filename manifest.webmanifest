@@ -1,0 +1,10 @@
+{
+  "name": "FreezeLine",
+  "short_name": "FreezeLine",
+  "description": "Will your drive ice over? Hour-by-hour black-ice forecast for your route.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

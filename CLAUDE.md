@@ -1,0 +1,24 @@
+# FreezeLine
+
+Static web app (no build step, no backend) that forecasts black-ice risk along a route, hour by hour.
+Hackstead: Winterfest 2026 entry. Deadline Dec 20 2026, 4:00pm EST.
+
+## Data (all free, no keys)
+- Photon (photon.komoot.io): search-as-you-type place picker (debounced 250 ms, min 3 chars, stale requests aborted), biased toward the other picked place, the device location or the map center. Never guess a place: the user must pick from the list.
+- OSRM demo server (router.project-osrm.org): route geometry + road names. Max 1 req/s, cache results.
+- Open-Meteo forecast (live) and historical-forecast (Buffalo replay, pre-baked into data/buffalo-2022.json by scripts/bake-buffalo.mjs).
+- Every network call: 8s timeout; on failure show a plain message and offer the Buffalo replay.
+
+## Risk rules (js/risk.js) — cite FHWA anti-icing manual, Vaisala, Alaska DOT
+surface = min(air temp, soil_temperature_0cm); precip counts when >= 0.1 mm.
+- High: freezing drizzle/rain codes 56,57,66,67; or surface <= 0C with precip in last 3h; or flash freeze (air from >0 to <=0 within 6h after precip).
+- Elevated: surface -2..+2C with precip in last 12h; or surface <= 0C and dew point >= surface - 1 (frost).
+- Low: everything else.
+Never say "safe". Say "Low / Elevated / High forecast risk" and always show the reason.
+
+## Design rules
+- Full-height dark map is the canvas; compact side rail (left on desktop, below map on phones). No marketing hero, no card grids.
+- Public Sans (css/font.css, keep OFL.txt). Times, miles, temperatures use font-variant-numeric: tabular-nums.
+- Color is functional only: dark slate UI, muted green low, amber elevated, red high. No gradients, glow, glassmorphism, badges, eyebrow labels, uppercase mono labels, purple.
+- Map: Esri World Dark Gray Canvas base + reference (labels) pane above route lines; no key needed. (CARTO now requires a key; Stadia needs an account off localhost.) Attribution: Esri, HERE, Garmin, OpenStreetMap, Open-Meteo, OSRM.
+- Slider sits outside the map. Reduced motion respected. Keyboard reachable.
