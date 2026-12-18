@@ -756,7 +756,7 @@ $('#trip').addEventListener('submit', async (e) => {
   }
 });
 
-$('#about-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); });
+$('#about-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); $('#about').scrollTop = 0; });
 $('#privacy-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); $('#safety').scrollIntoView({ block: 'start' }); });
 function syncForget() {
   let has = false; try { has = !!localStorage.getItem('fl:trip'); } catch {}
