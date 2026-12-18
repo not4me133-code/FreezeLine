@@ -45,6 +45,15 @@ export function scoreHour(p, i) {
     return { level: HIGH, reason: SNOW.has(code) ? 'Snow falling on frozen pavement' : 'Fresh moisture on frozen pavement', short: SNOW.has(code) ? 'Snow on frozen road' : 'Wet frozen road', surface };
   }
   if (surface >= -2 && surface <= 2 && wet12) return { level: ELEVATED, reason: 'Wet roads near freezing (28 to 36°F)', short: 'Wet, near freezing', surface };
+  // Leftovers: snow or rain from the last 24 h doesn't vanish when it stops. On a frozen road it stays as
+  // packed snow or ice, and melt water refreezes when the air drops back below 0 C.
+  if (surface <= 0 && sumBack(p.precip, i, 24) >= WET) {
+    let refreeze = false;
+    if (air <= 0) for (let k = Math.max(0, i - 6); k < i; k++) if (p.air[k] > 0) { refreeze = true; break; }
+    return refreeze
+      ? { level: ELEVATED, reason: 'Refreeze: melt from earlier freezing again', short: 'Refreeze', surface }
+      : { level: ELEVATED, reason: 'Snow or ice from earlier may still be on the road', short: 'Leftover snow or ice', surface };
+  }
   if (surface <= 0 && p.dew[i] != null && p.dew[i] >= surface - 1) return { level: ELEVATED, reason: 'Frost likely: damp air over frozen pavement', short: 'Frost likely', surface };
   if (surface <= 0) return { level: LOW, reason: 'Below freezing but dry', short: 'Frozen but dry', surface };
   return { level: LOW, reason: 'Above freezing', short: 'Above freezing', surface };

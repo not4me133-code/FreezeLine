@@ -13,7 +13,8 @@ Hackstead: Winterfest 2026 entry. Deadline Dec 20 2026, 4:00pm EST.
 ## Risk rules (js/risk.js) — cite FHWA anti-icing manual, Vaisala, Alaska DOT
 surface = min(air temp, soil_temperature_0cm); precip counts when >= 0.1 mm.
 - High: freezing drizzle/rain codes 56,57,66,67; or surface <= 0C with precip in last 3h; or flash freeze (air from >0 to <=0 within 6h after precip).
-- Elevated: surface -2..+2C with precip in last 12h; or surface <= 0C and dew point >= surface - 1 (frost).
+- Elevated: surface -2..+2C with precip in last 12h; or surface <= 0C with precip in last 24h (leftover snow/ice, or "Refreeze" if air crossed below 0C in the last 6h); or surface <= 0C and dew point >= surface - 1 (frost).
+- Checked against real KBUF airport observations for Dec 23 2022 (Iowa Environmental Mesonet ASOS): the model's flash freeze is within ~1 h of the real one.
 - Low: everything else.
 Never say "safe". Say "Low / Elevated / High forecast risk" and always show the reason.
 

@@ -37,3 +37,31 @@ test('Buffalo Dec 23 2022 replay turns high at the real flash freeze', () => {
   assert.equal(highShare(s + 6), 0, 'no high risk at 6 AM');
   assert.equal(highShare(s + 10), 1, 'whole route high at 10 AM');
 });
+
+// n hours of the same weather; tweak single hours after.
+const hours = (n, o) => ({ air: Array(n).fill(o.air), soil: Array(n).fill(o.soil), dew: Array(n).fill(o.dew), precip: Array(n).fill(0), code: Array(n).fill(o.code ?? 0) });
+
+test('snow that stopped hours ago is still on a frozen road', () => {
+  const p = hours(30, { air: -7, soil: -2, dew: -9, code: 3 }); // 20F, clear, dry air
+  for (let k = 0; k < 6; k++) { p.precip[k] = 2; p.code[k] = 75; } // 6 h of heavy snow, then it stops
+  for (const h of [8, 12, 20, 28]) { // 3, 7, 15 and 23 h after the last snow
+    const r = scoreHour(p, h);
+    assert.equal(r.level, ELEVATED, `${h - 5} h after the snow`);
+    assert.equal(r.short, 'Leftover snow or ice');
+  }
+});
+
+test('melt then refreeze is flagged', () => {
+  const p = hours(24, { air: 3, soil: 2, dew: -1 }); // 37F afternoon
+  p.precip[2] = 1; // it rained or snowed this morning
+  for (let k = 14; k < 24; k++) { p.air[k] = -4; p.soil[k] = -1; p.dew[k] = -8; } // evening drops to 25F
+  const r = scoreHour(p, 16);
+  assert.equal(r.level, ELEVATED);
+  assert.equal(r.short, 'Refreeze');
+});
+
+test('more than a day after the last snow, dry cold goes back to low', () => {
+  const p = hours(40, { air: -7, soil: -2, dew: -15 });
+  p.precip[0] = 2; p.code[0] = 75;
+  assert.equal(scoreHour(p, 30).level, LOW);
+});
