@@ -36,6 +36,8 @@ export function createMap(container, { onSegmentClick, tooltip, theme = 'light' 
   let progress = 1;
   let lengths = []; let total = 0;
   let lastColors = null; let lastSel = null; let pinsOn = false; let revealRaf = 0;
+  // Storm story: a car driving the route, with the road still ahead of it dimmed.
+  let car = null; let aheadData = { type: 'FeatureCollection', features: [] };
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: true, offset: 10, className: 'seg-pop', maxWidth: '260px' });
 
   // Runs on the first style and again after every theme switch (a new style drops our layers).
@@ -62,6 +64,9 @@ export function createMap(container, { onSegmentClick, tooltip, theme = 'light' 
         'line-opacity': dim,
         'line-width': ['case', ['==', ['get', 'sel'], 1], 9, 6.5],
       } }, firstSymbol);
+    map.addSource('ahead', { type: 'geojson', data: aheadData });
+    map.addLayer({ id: 'route-ahead', type: 'line', source: 'ahead', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': dark ? '#14171b' : '#ffffff', 'line-opacity': dark ? 0.5 : 0.55, 'line-width': 7 } }, firstSymbol);
     const fg = dark ? '#e8eaed' : '#1f1f1f';
     const bg = dark ? '#202124' : '#ffffff';
     map.addLayer({ id: 'pins', type: 'circle', source: 'pins', paint: {
@@ -159,6 +164,34 @@ export function createMap(container, { onSegmentClick, tooltip, theme = 'light' 
       };
       progress = 0; build(); push();
       revealRaf = requestAnimationFrame(frame);
+    },
+    // Put the car f (0..1) of the way along the route, by distance; null removes it. Returns the piece of road it's on.
+    carAt(f) {
+      if (f == null || !segments.length) {
+        car?.remove(); car = null;
+        aheadData = { type: 'FeatureCollection', features: [] };
+        map.getSource('ahead')?.setData(aheadData);
+        return -1;
+      }
+      let left = Math.max(0, Math.min(1, f)) * total; let i = 0;
+      while (i < segments.length - 1 && left > lengths[i]) { left -= lengths[i]; i++; }
+      const c = segments[i].coords; let p = c.at(-1); let k = 1;
+      for (; k < c.length; k++) {
+        const d = step(c[k - 1], c[k]);
+        if (d >= left) { const t = d ? left / d : 0; p = [c[k - 1][0] + (c[k][0] - c[k - 1][0]) * t, c[k - 1][1] + (c[k][1] - c[k - 1][1]) * t]; break; }
+        left -= d;
+      }
+      const rest = [p, ...c.slice(k), ...segments.slice(i + 1).flatMap((s) => s.coords)].map(([lat, lon]) => [lon, lat]);
+      aheadData = rest.length > 1 ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: rest } } : { type: 'FeatureCollection', features: [] };
+      map.getSource('ahead')?.setData(aheadData);
+      if (!car) {
+        const el = document.createElement('div');
+        el.className = 'car-pin';
+        el.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-car"/></svg>';
+        car = new maplibregl.Marker({ element: el });
+      }
+      car.setLngLat([p[1], p[0]]).addTo(map);
+      return i;
     },
     // colors[i] (hex) for each segment; selected road name or null
     paint(colors, selected) {

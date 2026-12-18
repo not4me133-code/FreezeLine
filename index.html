@@ -125,6 +125,30 @@
       <button type="button" class="ob-alt" id="ob-watch">Explore this storm</button>
     </div>
   </dialog>
+  <!-- Storm story: the Dec 23, 2022 replay told in five chapters over the real map -->
+  <section class="story" id="story" hidden aria-label="Buffalo storm replay">
+    <div class="story-live" aria-hidden="true">
+      <span class="story-temp" id="story-temp"></span>
+      <span class="story-time" id="story-time"></span>
+      <span class="story-state" id="story-state"><i></i><span></span></span>
+    </div>
+    <button type="button" class="story-close" id="story-close" aria-label="Close the replay"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="story-card">
+      <div class="story-bars" id="story-bars"></div>
+      <p class="story-step" id="story-step"></p>
+      <h2 class="story-title" id="story-title" aria-live="polite"></h2>
+      <p class="story-body" id="story-body"></p>
+      <div class="story-pick" id="story-pick" hidden>
+        <p class="story-pick-label">Try another departure</p>
+        <div class="story-chips" id="story-chips"></div>
+      </div>
+      <div class="story-ctrl">
+        <button type="button" class="story-pause" id="story-pause" aria-label="Pause"><svg class="ico"><use href="#i-pause"/></svg></button>
+        <button type="button" class="story-next" id="story-next"></button>
+      </div>
+      <button type="button" class="story-again" id="story-again" hidden>Watch it again</button>
+    </div>
+  </section>
   <!-- Intro readout lives outside the panel so the panel's slide-in never moves it -->
   <div class="ob-live" aria-hidden="true">
       <span class="ob-temp" id="ob-temp">36°F</span>

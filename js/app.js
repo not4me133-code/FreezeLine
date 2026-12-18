@@ -116,6 +116,12 @@ function animateRows() {
 }
 
 function padding() {
+  if (document.body.classList.contains('story')) {
+    const live = $('.story-live'); const card = $('.story-card');
+    const top = live.offsetTop + live.offsetHeight + 24;
+    if (desktop.matches) return { top: 60, left: card.offsetLeft + card.offsetWidth + 60, right: 80, bottom: 60 };
+    return { top, left: 40, right: 40, bottom: card.offsetHeight + 28 };
+  }
   if (document.body.classList.contains('onb')) {
     const live = $('#ob-live') || document.querySelector('.ob-live');
     // Measure the layout boxes, not the on-screen ones: the panel may still be sliding in.
@@ -229,7 +235,9 @@ function clockAt(t) {
   return `${hr % 12 || 12}:${String(min).padStart(2, '0')} ${hr < 12 ? 'AM' : 'PM'} · ${day(iso)}`;
 }
 
-function renderDrive(d, i) {
+// The answer for one departure hour: worst level, and how many miles have it ("Ice likely on 3.4 of 11 mi").
+// Each piece of road is scored at the time you reach it. Shared by the panel and the storm story.
+function driveSummary(d, i) {
   const segs = d.route.segments;
   const scores = segs.map((s) => score(d, s, i));
   const m = [0, 0, 0];
@@ -242,6 +250,13 @@ function renderDrive(d, i) {
   const title = level === HIGH ? (whole(m[HIGH]) ? 'Ice likely the whole way' : `Ice likely on ${of(m[HIGH])}`)
     : level === ELEVATED ? (whole(m[ELEVATED]) ? 'Watch for ice the whole way' : `Watch for ice on ${of(m[ELEVATED])}`)
       : 'Low ice risk the whole way';
+  const n = level ? m[level] : 0;
+  const short = level === 0 ? 'Low risk' : `${level === HIGH ? 'Ice' : 'Watch'} ${whole(n) ? 'all ' + mi(total) : mi(n)} mi`;
+  return { segs, scores, m, total, level, title, short };
+}
+
+function renderDrive(d, i) {
+  const { segs, scores, total, level, title } = driveSummary(d, i);
 
   const [a, b] = [d.windowStart, d.windowEnd];
   const highAt = (h) => segs.some((s) => score(d, s, h).level === HIGH);
@@ -510,7 +525,7 @@ $('#mode-btn').addEventListener('click', () => {
 });
 $('#reco-btn').addEventListener('click', () => { stop(); setHour(+$('#reco-btn').dataset.jump); });
 $('#empty-search').addEventListener('click', openTrip);
-$('#empty-replay').addEventListener('click', () => setSource('replay'));
+$('#empty-replay').addEventListener('click', () => startStory());
 function setSource(src) {
   state.source = src; state.road = null; state.ranked = null;
   refresh();
@@ -842,24 +857,162 @@ function closeOnboard(restore, next) {
   else refresh();
 }
 ob.addEventListener('cancel', (e) => { e.preventDefault(); closeOnboard(true); }); // Esc
-$('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
+$('#ob-watch').addEventListener('click', () => closeOnboard(false, startStory));
 $('#ob-drive').addEventListener('click', () => closeOnboard(false, startDrive));
 
-// The aha moment: watch the route turn red at the real flash freeze, then try your own drive.
-function watchStorm() {
-  if (state.view !== 'commute') { state.view = 'commute'; setPressed('[data-view]', (x) => x.dataset.view === 'commute'); }
-  if (state.source !== 'replay') setSource('replay'); else refresh();
-  setSheet(false);
-  const s = state.replay.windowStart + 6; // midnight, Dec 23
-  setHour(s + 4); // 4 AM: wet roads, above freezing
-  $('#mode-text').innerHTML = '<b>Replay</b> · watch Dec 23, 2022 unfold';
-  play(s + 10, () => {
-    $('#mode-text').innerHTML = '<b>That really happened</b> · Dec 23, 2022';
-    enter($('.mode'), { y: 4, scale: .98 });
-    $('#mode-btn').textContent = 'Try your drive';
-    $('#mode-btn').dataset.action = 'try';
-  }, 1100);
+/* ---------- Storm story: Dec 23, 2022 in five chapters, with a drive in the middle ---------- */
+// Each chapter plays a stretch of the real replay on the map. Chapter 3 puts you in a car: pick when you
+// leave and watch it drive, with every piece of road colored for the moment you reach it.
+const story = { on: false, k: 0, p: 0, paused: false, raf: 0, last: 0, depart: 8, cardH: 0 };
+const plain = (html) => html.replace(/<[^>]+>/g, '');
+const lower1 = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+function storyChapters() {
+  const d = state.replay; const z = d.windowStart + 6; // midnight, Dec 23
+  const at = (h) => plain(driveSummary(d, z + h).title);
+  return [
+    { step: '4 AM', from: 4, to: 6, ms: 5200, next: 'Next: 7 AM',
+      title: 'Rain at 36°F. Wet, not frozen.',
+      body: 'Buffalo, December 23, 2022. Rain and drizzle on and off all night, a few degrees above freezing. FreezeLine says watch for ice, but nothing has frozen yet.' },
+    { step: '7 AM', from: 6.4, to: 7.6, ms: 5200, next: 'Next: 8 AM, drive it',
+      title: 'FreezeLine sees it coming',
+      body: 'Still 37°F. But the forecast shows the air about to crash, and the app is already saying: <b>ice starts around 8 AM. Leave before then.</b>' },
+    { step: 'drive', drive: true, ms: 7500, next: 'Next: 9 AM, heavy snow' },
+    { step: '9 AM', from: 8.6, to: 9.4, ms: 5200, next: 'Next: 10 AM',
+      title: 'Heavy snow, 26°F',
+      body: `The air fell 11° in two hours. Leave now: <b>${lower1(at(9))}</b>.` },
+    { step: '10 AM', from: 9.4, to: 10, ms: 3500, final: true,
+      title: 'Leave by 7, or drive on ice',
+      body: `Leave at 7 AM: ${lower1(at(7))}. Leave at 9 AM: ${lower1(at(9))}. FreezeLine shows you that difference for your own drive, hours before you go.` },
+  ];
 }
+let chapters = [];
+function startStory() {
+  stop();
+  closeTrip();
+  if (state.view !== 'commute') { state.view = 'commute'; setPressed('[data-view]', (x) => x.dataset.view === 'commute'); }
+  if (state.source !== 'replay') setSource('replay'); else refresh({ quiet: true });
+  chapters = storyChapters();
+  story.on = true; story.depart = 8; story.cardH = 0;
+  document.body.classList.add('story');
+  $('#story').hidden = false;
+  $('#story-bars').innerHTML = chapters.map((c, k) => `<button type="button" aria-label="Chapter ${k + 1} of ${chapters.length}"><span><i></i></span></button>`).join('');
+  showChapter(0);
+  cancelAnimationFrame(story.raf);
+  story.last = performance.now();
+  story.raf = requestAnimationFrame(storyFrame);
+  $('#story-next').focus({ preventScroll: true });
+}
+function endStory() {
+  if (!story.on) return;
+  cancelAnimationFrame(story.raf);
+  story.on = false;
+  mapView.carAt(null);
+  document.body.classList.remove('story');
+  $('#story').hidden = true;
+  refresh(); // back to the normal replay panel, at the hour the story reached
+}
+function showChapter(k) {
+  story.k = Math.max(0, Math.min(chapters.length - 1, k));
+  story.p = reduceMotion ? (chapters[story.k].drive ? 0.5 : 1) : 0;
+  story.paused = reduceMotion;
+  const c = chapters[story.k];
+  const d = state.replay; const z = d.windowStart + 6;
+  if (c.drive) {
+    const sum = driveSummary(d, z + story.depart);
+    $('#story-step').textContent = `Chapter ${story.k + 1} of ${chapters.length} · Leave at ${story.depart}:00 AM`;
+    $('#story-title').innerHTML = sum.title;
+    $('#story-body').innerHTML = `Rain is turning to freezing drizzle. Here’s the drive if you leave at <b>${story.depart}:00 AM</b>. The road ahead shows what it will be like <b>when you get there</b>.`;
+    $('#story-chips').innerHTML = [7, 8, 9].map((h) => {
+      const s = driveSummary(d, z + h);
+      return `<button type="button" data-h="${h}" aria-pressed="${h === story.depart}"><b>${h}:00 AM</b><small><i style="background:${COLORS[s.level]}"></i>${s.short}</small></button>`;
+    }).join('');
+    // Color each piece of road for when this car reaches it.
+    cancelAnimationFrame(tweenRaf);
+    shown = drawnSegs.map((s) => COLORS[score(d, s, z + story.depart).level]);
+    mapView.paint(shown, null);
+  } else {
+    mapView.carAt(null);
+    $('#story-step').textContent = `Chapter ${story.k + 1} of ${chapters.length} · ${c.step}`;
+    $('#story-title').innerHTML = c.title;
+    $('#story-body').innerHTML = c.body;
+  }
+  $('#story-pick').hidden = !c.drive;
+  $('#story-pause').hidden = !!c.final || reduceMotion;
+  $('#story-again').hidden = !c.final;
+  $('#story-next').textContent = c.final ? 'Check my drive' : c.next;
+  setStoryPause(story.paused);
+  enter($('.story-card').querySelector('.story-title'), { y: 6, from: .2 });
+  enter($('#story-body'), { y: 5, from: .2, delay: 40 });
+  storyRender();
+  // Keep the route framed above the card when the card changes height.
+  const h = $('.story-card').offsetHeight;
+  if (Math.abs(h - story.cardH) > 24) { fit(undefined, story.cardH > 0); story.cardH = h; }
+}
+function setStoryPause(on) {
+  story.paused = on;
+  $('#story-pause').innerHTML = icon(on ? 'i-play' : 'i-pause');
+  $('#story-pause').setAttribute('aria-label', on ? 'Play' : 'Pause');
+}
+function storyFrame(now) {
+  const dt = Math.min(100, now - story.last); story.last = now;
+  const c = chapters[story.k];
+  if (!story.paused) {
+    story.p += dt / c.ms;
+    if (story.p >= 1) {
+      if (c.final) story.p = 1;
+      else { showChapter(story.k + 1); story.raf = requestAnimationFrame(storyFrame); return; }
+    }
+  }
+  storyRender();
+  story.raf = requestAnimationFrame(storyFrame);
+}
+function storyRender() {
+  const d = state.replay; const z = d.windowStart + 6; const c = chapters[story.k];
+  const p = Math.min(1, story.p);
+  let t; let label; let lvl;
+  if (c.drive) {
+    t = z + story.depart + (d.route.minutes / 60) * p;
+    const i = mapView.carAt(p);
+    const seg = drawnSegs[Math.max(0, i)];
+    lvl = score(d, seg, z + story.depart).level;
+    label = `${seg.road.replace(/\s*\([^)]*\)\s*$/, '')} · ${LEVEL_WORDS[lvl]}`;
+  } else {
+    t = z + c.from + (c.to - c.from) * (p * p * (3 - 2 * p));
+    paintAt(t);
+    const sum = driveSummary(d, Math.floor(t));
+    lvl = sum.level; label = plain(sum.title);
+  }
+  const air = d.points[0].air; const h = Math.floor(t); const f = t - h;
+  const cc = air[h] + (air[Math.min(h + 1, air.length - 1)] - air[h]) * f;
+  $('#story-temp').textContent = `${Math.round(cc * 9 / 5 + 32)}°F`;
+  $('#story-time').textContent = `${clockAt(t)}, 2022`;
+  $('#story-state').style.setProperty('--c', COLORS[lvl]);
+  $('#story-state').lastElementChild.textContent = label;
+  state.hour = Math.min(d.windowEnd, Math.round(t));
+  [...$('#story-bars').children].forEach((b, k) => {
+    b.querySelector('i').style.width = `${k < story.k ? 100 : k > story.k ? 0 : p * 100}%`;
+    b.setAttribute('aria-current', String(k === story.k));
+  });
+}
+$('#story-next').addEventListener('click', () => {
+  if (chapters[story.k].final) { endStory(); startDrive(); } else showChapter(story.k + 1);
+});
+$('#story-again').addEventListener('click', () => showChapter(0));
+$('#story-pause').addEventListener('click', () => setStoryPause(!story.paused));
+$('#story-close').addEventListener('click', endStory);
+$('#story-bars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) showChapter([...b.parentNode.children].indexOf(b)); });
+$('#story-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-h]');
+  if (!b) return;
+  story.depart = +b.dataset.h;
+  showChapter(story.k);
+});
+addEventListener('keydown', (e) => {
+  if (!story.on || e.target.closest?.('input')) return;
+  if (e.key === 'Escape') endStory();
+  else if (e.key === 'ArrowRight' && !chapters[story.k].final) showChapter(story.k + 1);
+  else if (e.key === 'ArrowLeft') showChapter(story.k - 1);
+});
 $('#intro-link').addEventListener('click', (e) => { e.preventDefault(); openOnboard(); });
 
 let quietDraw = false;
