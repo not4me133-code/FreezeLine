@@ -827,10 +827,13 @@ function obRun() {
   const from = state.replay.windowStart + 6 + 4; // 4 AM, Dec 23: wet roads, above freezing
   const to = from + 7; // 11 AM: frozen solid
   if (reduceMotion) { obFrame(from + 5); return; }
+  // Unhurried, about 13 s a loop: 1.5 s per hour, slowing to 2.6 s per hour from 7 to 9 AM,
+  // when rain turns to ice, so the moment the road changes color is easy to watch. Then 3 s on the frozen end.
+  const msPerHour = (x) => (x >= from + 3 && x < from + 5 ? 2600 : 1500);
   let t = from; let last = performance.now(); let hold = 0;
   const step = (now) => {
-    const dt = now - last; last = now;
-    if (t >= to) { hold += dt; if (hold > 1800) { t = from; hold = 0; } } else t = Math.min(to, t + dt / 750);
+    const dt = Math.min(100, now - last); last = now; // a hidden tab doesn't skip ahead
+    if (t >= to) { hold += dt; if (hold > 3000) { t = from; hold = 0; } } else t = Math.min(to, t + dt / msPerHour(t));
     obFrame(t);
     obLoop = requestAnimationFrame(step);
   };
