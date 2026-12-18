@@ -842,7 +842,6 @@ function closeOnboard(restore, next) {
   else refresh();
 }
 ob.addEventListener('cancel', (e) => { e.preventDefault(); closeOnboard(true); }); // Esc
-$('#ob-skip').addEventListener('click', () => closeOnboard(true));
 $('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
 $('#ob-drive').addEventListener('click', () => closeOnboard(false, startDrive));
 
