@@ -366,3 +366,12 @@ body.onb .ob-live { animation: pop-in .5s cubic-bezier(.16, 1, .3, 1) .45s backw
   .trip.busy::before { animation: none; width: 100%; opacity: .6; }
   .about[open], .onboard[open], .onboard[open] *, body.onb .ob-live { animation-name: fade-in !important; }
 }
+
+/* How fresh the live forecast is; tap to update now */
+.fresh { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.fresh[hidden] { display: none; }
+.fresh .ico { width: 15px; height: 15px; }
+.fresh:hover { color: var(--blue); }
+.fresh.spin .ico { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fresh.spin .ico { animation: none; } }

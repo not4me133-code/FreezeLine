@@ -8,6 +8,7 @@ Hackstead: Winterfest 2026 entry. Deadline Dec 20 2026, 4:00pm EST.
 - OSRM demo server (router.project-osrm.org): route geometry + road names. Max 1 req/s, cache results.
 - Open-Meteo forecast (live) and historical-forecast (Buffalo replay, pre-baked into data/buffalo-2022.json by scripts/bake-buffalo.mjs).
 - Every network call: 8s timeout; on failure show a plain message and offer the Buffalo replay.
+- Live forecasts are never cached. They refetch when older than 30 min or from an earlier clock hour (checked every minute, and on returning to the tab); "Updated N min ago" in the legend is tappable. The last trip (two places) is remembered in localStorage `fl:trip` and reloaded with fresh weather; deep links (?hour, ?view) skip it.
 
 ## Risk rules (js/risk.js) — cite FHWA anti-icing manual, Vaisala, Alaska DOT
 surface = min(air temp, soil_temperature_0cm); precip counts when >= 0.1 mm.

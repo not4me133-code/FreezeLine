@@ -97,7 +97,7 @@ function draw() {
   const isNew = key && key !== drawnKey;
   const first = !drawnKey;
   drawnKey = key;
-  fit(undefined, isNew && !first);
+  if (!(quietDraw && !isNew)) fit(undefined, isNew && !first);
   if (isNew && !reduceMotion) mapView.reveal(first ? 1400 : 1100);
   if (isNew) { growBars(); rowsEnter = true; }
 }
@@ -344,6 +344,7 @@ function note() {
   $('#mode-text').innerHTML = replay ? '<b>Replay</b> · Dec 23, 2022' : '<b>Live</b> · next 36 hours';
   $('#mode-btn').textContent = replay ? 'Exit replay' : 'Change trip';
   $('#mode-btn').dataset.action = replay ? 'exit' : 'change';
+  showFresh();
   $('#pill-text').innerHTML = state.source === 'replay' ? '<b>Downtown Buffalo</b> to <b>UB North</b>'
     : state.live ? `<b>${state.live.route.from}</b> to <b>${state.live.route.to}</b>` : 'Where are you driving?';
 }
@@ -661,6 +662,62 @@ for (const field of ['from', 'to']) {
 }
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.field')) closeLists(); });
 
+/* ---------- live trips: load, keep fresh, remember ---------- */
+// Weather models update about hourly, so a forecast older than 30 minutes (or from an earlier hour)
+// is fetched again: every minute we check, and again whenever you come back to the app.
+const STALE_MS = 30 * 60 * 1000;
+const place = (p) => ({ lat: +p.lat, lon: +p.lon, label: p.label });
+const windowOf = (w) => ({ hours: w.hours, points: w.points, windowStart: w.nowIndex, windowEnd: Math.min(w.hours.length - 1, w.nowIndex + 35) });
+async function loadTrip(a, b, onStep) {
+  onStep?.('Finding the route…');
+  const r = await route(a, b);
+  onStep?.('Checking the hourly forecast along the way…');
+  const w = await forecast(r.segments);
+  state.live = {
+    ...windowOf(w),
+    route: addArrivalOffsets({ from: a.label.split(',')[0], to: b.label.split(',')[0], miles: r.miles, minutes: r.minutes, segments: r.segments }),
+    fetched: Date.now(),
+  };
+  state.hour = w.nowIndex;
+  // Remembered on this device only, so a reload shows your drive (with fresh weather) instead of the demo.
+  try { localStorage.setItem('fl:trip', JSON.stringify({ a: place(a), b: place(b) })); } catch {}
+}
+let updating = false;
+const isStale = (L) => Date.now() - L.fetched > STALE_MS || new Date().getHours() !== new Date(L.fetched).getHours();
+async function updateLive() {
+  const L = state.live;
+  if (!L || updating || state.playing) return;
+  updating = true; showFresh();
+  try {
+    const w = await forecast(L.route.segments);
+    const atNow = state.hour === L.windowStart;
+    const iso = L.hours[state.hour];
+    Object.assign(L, windowOf(w), { fetched: Date.now(), failed: false });
+    if (state.source === 'live' && !state.playing) {
+      // Looking at "now"? Stay on now. Looking ahead? Stay on that same clock hour.
+      const same = L.hours.indexOf(iso);
+      state.hour = atNow || same < L.windowStart || same > L.windowEnd ? L.windowStart : same;
+      refresh({ quiet: true });
+    }
+  } catch { L.failed = true; } finally { updating = false; showFresh(); }
+}
+function ago(ms) {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} hr ago`;
+}
+function showFresh() {
+  const el = $('#fresh');
+  const L = state.live;
+  el.hidden = state.source !== 'live' || !L;
+  if (el.hidden) return;
+  el.lastElementChild.textContent = updating ? 'Updating…' : L.failed ? 'Couldn’t update · Retry' : `Updated ${ago(L.fetched)}`;
+  el.classList.toggle('spin', updating);
+  el.setAttribute('aria-label', updating ? 'Updating the forecast' : `Forecast updated ${ago(L.fetched)}. Update now`);
+}
+$('#fresh').addEventListener('click', () => updateLive());
+setInterval(() => { if (state.live && !document.hidden && isStale(state.live)) updateLive(); else showFresh(); }, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.live && isStale(state.live)) updateLive(); });
+
 $('#trip').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = e.target.querySelector('.primary');
@@ -685,19 +742,7 @@ $('#trip').addEventListener('submit', async (e) => {
       const p = await myLocation();
       a = { ...p, label: await reverse(p).catch(() => 'Your location') };
     }
-    const b = picked.to;
-    status.textContent = 'Finding the route…';
-    const r = await route(a, b);
-    status.textContent = 'Checking the hourly forecast along the way…';
-    const w = await forecast(r.segments);
-    state.live = {
-      hours: w.hours,
-      points: w.points,
-      windowStart: w.nowIndex,
-      windowEnd: Math.min(w.hours.length - 1, w.nowIndex + 35),
-      route: addArrivalOffsets({ from: a.label.split(',')[0], to: b.label.split(',')[0], miles: r.miles, minutes: r.minutes, segments: r.segments }),
-    };
-    state.hour = w.nowIndex;
+    await loadTrip(a, picked.to, (msg) => { status.textContent = msg; });
     status.textContent = '';
     closeTrip();
     setSource('live');
@@ -787,7 +832,9 @@ function watchStorm() {
 }
 $('#intro-link').addEventListener('click', (e) => { e.preventDefault(); openOnboard(); });
 
-function refresh() {
+let quietDraw = false;
+function refresh({ quiet = false } = {}) {
+  quietDraw = quiet;
   stop();
   const d = ds();
   note();
@@ -860,7 +907,16 @@ async function boot() {
   if (q.get('theme') === 'dark' || q.get('theme') === 'light') applyTheme(q.get('theme'));
   let welcomed = false;
   try { welcomed = !!localStorage.getItem('fl:welcomed'); } catch {}
-  if (q.get('welcome') === '1' || (!welcomed && !q.has('hour') && !q.has('view'))) openOnboard();
+  const intro = q.get('welcome') === '1' || (!welcomed && !q.has('hour') && !q.has('view'));
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('fl:trip')); } catch {}
+  if (intro) openOnboard();
+  else if (saved?.a && saved?.b && !q.has('hour') && !q.has('view')) {
+    // Your last drive, with fresh weather. If that fails (offline), fall back to the storm replay.
+    $('#pill-text').innerHTML = `<b>${esc(saved.a.label.split(',')[0])}</b> to <b>${esc(saved.b.label.split(',')[0])}</b>`;
+    setVerdict(0, 'Getting the latest forecast…', 'For your last drive', 'i-history');
+    try { await loadTrip(saved.a, saved.b); state.source = 'live'; } catch { /* stay on the replay */ }
+  }
   refresh();
 }
 boot().catch((e) => {
