@@ -18,15 +18,6 @@ async function getJSON(url, what) {
   }
 }
 
-export async function geocode(query) {
-  const d = await getJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=1&lang=en`, 'Address search');
-  const f = d.features?.[0];
-  if (!f) throw new Error(`Couldn't find "${query}". Try adding the town and state.`);
-  const p = f.properties;
-  const label = [p.name || [p.housenumber, p.street].filter(Boolean).join(' '), p.city || p.county, p.state].filter(Boolean).join(', ');
-  return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], label };
-}
-
 export async function route(a, b) {
   const key = `fl:route:v2:${a.lat.toFixed(4)},${a.lon.toFixed(4)}:${b.lat.toFixed(4)},${b.lon.toFixed(4)}`;
   try { const hit = localStorage.getItem(key); if (hit) return JSON.parse(hit); } catch {}
