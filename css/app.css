@@ -278,51 +278,33 @@ input { caret-color: var(--blue); }
 [data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
 [data-theme="dark"] .about::backdrop { background: rgba(0, 0, 0, .6); }
 
-/* ---------- Onboarding: one cinematic screen. The ice creeps in, then three ways in. ---------- */
+/* ---------- Onboarding: the real map replays the real storm; a panel below says what it is ---------- */
+body.onb .top, body.onb .sheet, body.onb .fabs, body.onb .maplibregl-ctrl-bottom-right { visibility: hidden; }
 .onboard[open] { display: flex; flex-direction: column; }
 .onboard {
-  width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0;
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 22px calc(env(safe-area-inset-bottom, 0px) + 16px);
-  background: #0a0a0a; color: #fff; overflow-y: auto; color-scheme: dark;
+  inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 62dvh; margin: 0; border: 0;
+  padding: 14px 22px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  border-radius: 28px 28px 0 0; background: #0a0a0a; color: #fff; overflow: visible; color-scheme: dark;
 }
-.onboard::backdrop { background: rgba(0, 0, 0, .6); }
-.ob-top { display: flex; align-items: center; justify-content: space-between; }
-.ob-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
-.ob-brand img { border-radius: 8px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .14); }
-.ob-skip { min-height: 44px; padding: 0 6px 0 16px; border: 0; background: none; color: #9aa0a6; font-weight: 600; font-size: 15px; }
+.onboard::backdrop { background: transparent; }
+.ob-live {
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 14px;
+  display: grid; gap: 2px; padding: 12px 16px 13px; border-radius: 20px;
+  background: #0a0a0a; color: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
+  font-variant-numeric: tabular-nums;
+}
+.ob-temp { font-size: 40px; line-height: 1; font-weight: 750; letter-spacing: -.03em; }
+.ob-time { color: #a6acb3; font-size: 14px; font-weight: 600; }
+.ob-state { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 15px; font-weight: 700; }
+.ob-state i { width: 10px; height: 10px; border-radius: 50%; background: var(--c, #34a853); transition: background-color .3s; }
+.ob-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ob-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 16px; }
+.ob-brand img { border-radius: 7px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .14); }
+.ob-skip { min-height: 44px; padding: 0 4px 0 16px; border: 0; background: none; color: #9aa0a6; font-weight: 600; font-size: 15px; }
 .ob-skip:hover { color: #fff; }
-
-.ob-hero { position: relative; margin: 12px 0 18px; border-radius: 26px; background: #141619; overflow: hidden; aspect-ratio: 340 / 290; max-height: 35dvh; flex: none; }
-.ob-map { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ob-streets path { stroke: #1f2329; stroke-width: 12; fill: none; }
-.ob-road { stroke: #2a2f37; stroke-width: 14; fill: none; stroke-linecap: round; }
-.ob-r { fill: none; stroke-width: 12; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.ob-r.g { stroke: #34a853; animation: ob-draw 1s cubic-bezier(.3, .7, .2, 1) .25s forwards; }
-.ob-r.o { stroke: #f29436; animation: ob-draw .55s ease-out 1.75s forwards; }
-.ob-r.r { stroke: #f2564a; animation: ob-draw .5s ease-out 2.45s forwards; }
-@keyframes ob-draw { to { stroke-dashoffset: 0; } }
-/* the icy glint: a short bright streak that slides along the frozen stretch, forever */
-.ob-glint { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-dasharray: .12 1.2; stroke-dashoffset: .3; opacity: 0; animation: ob-glint 2.4s cubic-bezier(.45, 0, .2, 1) 3.1s infinite; }
-@keyframes ob-glint { 0% { stroke-dashoffset: .3; opacity: 0; } 15% { opacity: .85; } 70% { opacity: .85; } 100% { stroke-dashoffset: -1.05; opacity: 0; } }
-.frost { fill: none; stroke: #e8f3ff; stroke-width: 2.4; stroke-linecap: round; transform: scale(0) rotate(-40deg); opacity: 0; animation: ob-frost .7s cubic-bezier(.2, .8, .2, 1) calc(2.6s + var(--d)) forwards; }
-@keyframes ob-frost { to { transform: scale(1) rotate(0); opacity: 1; } }
-.ob-pin { stroke-width: 4; opacity: 0; animation: ob-pop .35s ease-out forwards; transform-box: fill-box; transform-origin: center; }
-.ob-pin.a { fill: #0a0a0a; stroke: #fff; animation-delay: .1s; }
-.ob-pin.b { fill: #fff; stroke: #0a0a0a; animation-delay: 1.15s; }
-@keyframes ob-pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
-
-.ob-clock { position: absolute; right: 14px; bottom: 14px; height: 34px; overflow: hidden; padding: 0 14px; border-radius: 17px; background: rgba(255, 255, 255, .12); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; opacity: 0; animation: ob-fade .3s ease-out 1.2s forwards; }
-.ob-clock span { display: block; line-height: 34px; animation: ob-tick 1.4s steps(1, end) 1.5s forwards; }
-@keyframes ob-tick { 0% { transform: translateY(0); } 50% { transform: translateY(-100%); } 100% { transform: translateY(-200%); } }
-@keyframes ob-fade { to { opacity: 1; } }
-.ob-tag { position: absolute; padding: 7px 12px; border-radius: 12px; font-weight: 700; font-size: 14px; opacity: 0; transform: translateY(6px) scale(.96); }
-.ob-tag.ice { left: 14px; top: 14px; background: #f2564a; color: #fff; animation: ob-tag .4s cubic-bezier(.2, .8, .2, 1) 2.85s forwards; }
-.ob-tag.leave { left: 14px; bottom: 14px; background: #fff; color: #0a0a0a; animation: ob-tag .4s cubic-bezier(.2, .8, .2, 1) 3.35s forwards; }
-@keyframes ob-tag { to { opacity: 1; transform: none; } }
-
-.ob-title { margin: 0 0 10px; font-size: clamp(28px, 8.4vw, 36px); line-height: 1.06; letter-spacing: -.025em; font-weight: 750; }
-.ob-lead { margin: 0 0 18px; color: #a6acb3; font-size: 17px; line-height: 1.45; max-width: 36ch; }
-.ob-btns { margin-top: auto; padding-top: 8px; display: grid; gap: 6px; }
+.ob-title { margin: 0 0 8px; font-size: clamp(27px, 8vw, 34px); line-height: 1.06; letter-spacing: -.025em; font-weight: 750; }
+.ob-lead { margin: 0 0 16px; color: #a6acb3; font-size: 16px; line-height: 1.45; max-width: 40ch; }
+.ob-btns { display: grid; gap: 4px; }
 .ob-main { height: 56px; border: 0; border-radius: 28px; background: #fff; color: #0a0a0a; font-weight: 700; font-size: 17px; transition: transform .15s, background-color .15s; }
 .ob-main:hover { background: #e8eaed; }
 .ob-main:active { transform: scale(.985); }
@@ -330,13 +312,7 @@ input { caret-color: var(--blue); }
 .ob-alt:hover { color: #fff; }
 .onboard :focus-visible { outline-color: #8ab4f8; }
 
-@media (min-width: 700px) {
-  .onboard { width: 440px; height: auto; max-height: min(860px, 94vh); margin: auto; border-radius: 30px; padding: 18px 26px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
-  .ob-hero { max-height: 30vh; width: min(100%, calc(30vh * 340 / 290)); margin: 10px auto 16px; }
-  .ob-title { font-size: 30px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ob-r, .ob-pin, .ob-clock, .ob-tag, .frost { animation: none !important; opacity: 1; stroke-dashoffset: 0; transform: none; }
-  .ob-clock span { animation: none; transform: translateY(-200%); }
-  .ob-glint { display: none; }
+@media (min-width: 900px) {
+  .onboard { inset: auto auto 24px 24px; width: 420px; max-height: calc(100vh - 48px); border-radius: 28px; padding: 18px 26px 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .4); }
+  .ob-live { top: 24px; left: 24px; }
 }

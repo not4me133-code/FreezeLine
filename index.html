@@ -113,30 +113,20 @@
   </main>
 
   <dialog class="onboard" id="onboard" aria-labelledby="ob-title">
+    <div class="ob-live" aria-hidden="true">
+      <span class="ob-temp" id="ob-temp">36°F</span>
+      <span class="ob-time" id="ob-time">4:00 AM · Fri Dec 23, 2022</span>
+      <span class="ob-state" id="ob-state"><i></i><span>Low</span></span>
+    </div>
     <div class="ob-top">
-      <span class="ob-brand"><img src="icon.svg" alt="" width="30" height="30">FreezeLine</span>
+      <span class="ob-brand"><img src="icon.svg" alt="" width="28" height="28">FreezeLine</span>
       <button type="button" class="ob-skip" id="ob-skip">Skip</button>
     </div>
-    <div class="ob-hero" aria-hidden="true">
-      <svg viewBox="0 0 340 290" class="ob-map">
-        <g class="ob-streets"><path d="M0 74H340M0 196H340M84 0V290M226 0V290M0 290L340 20"/></g>
-        <path class="ob-road" d="M56 214 C102 214 118 196 150 178 C186 152 214 146 240 122 C262 102 282 78 306 54"/>
-        <path class="ob-r g" pathLength="1" d="M56 214 C102 214 118 196 150 178 C186 152 214 146 240 122 C262 102 282 78 306 54"/>
-        <path class="ob-r o" pathLength="1" d="M150 178 C186 152 214 146 240 122 C262 102 282 78 306 54"/>
-        <path class="ob-r r" pathLength="1" d="M240 122 C262 102 282 78 306 54"/>
-        <path class="ob-glint" pathLength="1" d="M240 122 C262 102 282 78 306 54"/>
-        <g class="ob-frost"><path class="frost" style="--d:0s;transform-origin:246px 112px" d="M239.0 112.0L253.0 112.0M242.5 105.9L249.5 118.1M249.5 105.9L242.5 118.1"/><path class="frost" style="--d:0.12s;transform-origin:266px 92px" d="M261.0 92.0L271.0 92.0M263.5 87.7L268.5 96.3M268.5 87.7L263.5 96.3"/><path class="frost" style="--d:0.24s;transform-origin:287px 74px" d="M280.0 74.0L294.0 74.0M283.5 67.9L290.5 80.1M290.5 67.9L283.5 80.1"/><path class="frost" style="--d:0.36s;transform-origin:232px 128px" d="M227.0 128.0L237.0 128.0M229.5 123.7L234.5 132.3M234.5 123.7L229.5 132.3"/><path class="frost" style="--d:0.48s;transform-origin:300px 58px" d="M295.0 58.0L305.0 58.0M297.5 53.7L302.5 62.3M302.5 53.7L297.5 62.3"/><path class="frost" style="--d:0.6s;transform-origin:258px 118px" d="M254.0 118.0L262.0 118.0M256.0 114.5L260.0 121.5M260.0 114.5L256.0 121.5"/><path class="frost" style="--d:0.7s;transform-origin:279px 98px" d="M275.0 98.0L283.0 98.0M277.0 94.5L281.0 101.5M281.0 94.5L277.0 101.5"/></g>
-        <circle class="ob-pin a" cx="56" cy="214" r="9"/><circle class="ob-pin b" cx="306" cy="54" r="9"/>
-      </svg>
-      <span class="ob-clock"><span>6 AM</span><span>7 AM</span><span>8 AM</span></span>
-      <span class="ob-tag ice">Ice likely at 8 AM</span>
-      <span class="ob-tag leave">Leave by 7 AM</span>
-    </div>
     <h2 id="ob-title" class="ob-title">Black ice is invisible.<br>See it coming.</h2>
-    <p class="ob-lead">FreezeLine forecasts where your drive will ice over, hour by hour, and tells you when to leave.</p>
+    <p class="ob-lead">That’s Buffalo on Dec 23, 2022, replayed from real forecasts. It went from rain to ice in three hours. FreezeLine shows you when, before you leave.</p>
     <div class="ob-btns">
       <button type="button" class="ob-main" id="ob-drive">Check my drive</button>
-      <button type="button" class="ob-alt" id="ob-watch">See a real storm first</button>
+      <button type="button" class="ob-alt" id="ob-watch">Explore this storm</button>
     </div>
   </dialog>
 

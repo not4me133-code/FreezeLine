@@ -85,6 +85,13 @@ function draw() {
 }
 
 function padding() {
+  if (document.body.classList.contains('onb')) {
+    const live = $('#ob-live') || document.querySelector('.ob-live');
+    const panel = $('#onboard').getBoundingClientRect();
+    const top = live.getBoundingClientRect().bottom + 24;
+    if (desktop.matches) return { top: 60, left: panel.right + 60, right: 80, bottom: 60 };
+    return { top, left: 40, right: 40, bottom: innerHeight - panel.top + 28 };
+  }
   const top = $('.top').getBoundingClientRect().bottom + 16;
   if (desktop.matches) return { top: 60, left: 450, right: 80, bottom: 60 };
   const sheetTop = $('#sheet').getBoundingClientRect().top;
@@ -643,20 +650,59 @@ $('#trip').addEventListener('submit', async (e) => {
 
 $('#about-link').addEventListener('click', (e) => { e.preventDefault(); $('#about').showModal(); });
 
-/* ---------- onboarding: one screen, three ways in ---------- */
+/* ---------- onboarding: the real map replays Dec 23, 2022 on a loop ---------- */
 const ob = $('#onboard');
+const LEVEL_WORDS = ['Low', 'Watch for ice', 'Ice likely'];
+let obLoop = 0;
+let obPrev = null;
+function obFrame(t) {
+  const d = state.replay;
+  const h = Math.floor(t); const f = t - h;
+  const air = d.points[0].air;
+  const c = air[h] + (air[Math.min(h + 1, air.length - 1)] - air[h]) * f;
+  $('#ob-temp').textContent = `${Math.round(c * 9 / 5 + 32)}°F`;
+  $('#ob-time').textContent = `${clockAt(t)}, 2022`;
+  const lvl = Math.max(...drawnSegs.map((s) => score(d, s, h).level));
+  const st = $('#ob-state');
+  st.style.setProperty('--c', COLORS[lvl]);
+  st.lastElementChild.textContent = LEVEL_WORDS[lvl];
+  paintAt(t);
+}
+function obRun() {
+  const from = state.replay.windowStart + 6 + 4; // 4 AM, Dec 23: wet roads, above freezing
+  const to = from + 7; // 11 AM: frozen solid
+  if (reduceMotion) { obFrame(from + 5); return; }
+  let t = from; let last = performance.now(); let hold = 0;
+  const step = (now) => {
+    const dt = now - last; last = now;
+    if (t >= to) { hold += dt; if (hold > 1800) { t = from; hold = 0; } } else t = Math.min(to, t + dt / 750);
+    obFrame(t);
+    obLoop = requestAnimationFrame(step);
+  };
+  obLoop = requestAnimationFrame(step);
+}
 function openOnboard() {
   stop();
   closeTrip();
+  obPrev = state.source;
+  document.body.classList.add('onb');
   ob.showModal();
+  if (state.view !== 'commute') { state.view = 'commute'; setPressed('[data-view]', (x) => x.dataset.view === 'commute'); }
+  if (state.source !== 'replay') setSource('replay'); else refresh();
+  cancelAnimationFrame(obLoop);
+  requestAnimationFrame(() => { fit(); obRun(); });
   $('#ob-drive').focus();
 }
-function closeOnboard() {
+function closeOnboard(restore) {
+  cancelAnimationFrame(obLoop);
   if (ob.open) ob.close();
+  document.body.classList.remove('onb');
   try { localStorage.setItem('fl:welcomed', '1'); } catch {}
+  if (restore && obPrev && obPrev !== state.source) setSource(obPrev);
+  else refresh();
 }
-ob.addEventListener('cancel', () => { try { localStorage.setItem('fl:welcomed', '1'); } catch {} }); // Esc
-$('#ob-skip').addEventListener('click', closeOnboard);
+ob.addEventListener('cancel', (e) => { e.preventDefault(); closeOnboard(true); }); // Esc
+$('#ob-skip').addEventListener('click', () => closeOnboard(true));
 $('#ob-watch').addEventListener('click', () => { closeOnboard(); watchStorm(); });
 $('#ob-drive').addEventListener('click', () => { closeOnboard(); openTrip(); });
 
