@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light dark">
   <script>
-    // Set the theme before first paint so there's no white flash at night.
-    (() => { try { const t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('fl:theme'); const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; } catch (e) {} })();
+    // Set the theme before first paint. Light is the default; dark only if the user picked it (moon button or ?theme=dark).
+    (() => { try { const t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('fl:theme'); document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light'; } catch (e) {} })();
     // Will the intro show? Decide now, so the forecast panel never flashes before it opens.
     (() => { try { const q = new URLSearchParams(location.search); if (q.get('welcome') === '1' || (!localStorage.getItem('fl:welcomed') && !q.has('hour') && !q.has('view'))) document.documentElement.dataset.onb = ''; } catch (e) {} })();
   </script>

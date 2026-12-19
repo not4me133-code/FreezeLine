@@ -1126,8 +1126,7 @@ function refresh({ quiet = false } = {}) {
 }
 addEventListener('resize', () => { syncSheetHeight(); fit(state.road || undefined); });
 
-/* ---------- light / dark ---------- */
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
+/* ---------- light / dark (light by default; dark only when the user picks it) ---------- */
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
   COLORS = PALETTE[t];
@@ -1146,8 +1145,6 @@ $('#theme').addEventListener('click', () => {
   try { localStorage.setItem('fl:theme', next); } catch {}
   applyTheme(next);
 });
-// Follow the phone's light/dark setting unless the user picked one.
-systemDark.addEventListener('change', (e) => { try { if (localStorage.getItem('fl:theme')) return; } catch {} applyTheme(e.matches ? 'dark' : 'light'); });
 applyTheme(theme());
 const syncZoom = () => mapView.showZoom(desktop.matches);
 // The side panel sits just below the search area, whatever its height (closed bar, open form, suggestions).
