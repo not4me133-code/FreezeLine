@@ -7,6 +7,7 @@ const PALETTE = { light: ['#1e8e3e', '#e8710a', '#d93025'], dark: ['#34a853', '#
 const theme = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 let COLORS = PALETTE[theme()];
 const WORDS = ['Low ice risk', 'Watch for ice', 'Ice likely'];
+const LEVEL_WORDS = ['Low', 'Watch for ice', 'Ice likely'];
 const ICONS = ['i-car', 'i-snow', 'i-alert'];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Motion: things arrive with a quick, confident ease-out. With reduced motion they only fade.
@@ -45,6 +46,22 @@ const icon = (id) => `<svg class="ico"><use href="#${id}"/></svg>`;
 
 /* ---------- data helpers ---------- */
 const ds = () => (state.source === 'replay' ? state.replay : state.live);
+// Plain words for each risk reason (keyed by risk.js "short"): a few words for the row, a sentence for why.
+const PLAIN = {
+  'Freezing rain': ['Freezing rain', 'Rain is freezing as soon as it hits the road, coating it in clear ice.'],
+  'Flash freeze': ['Wet road freezing fast', 'The road got wet, then the temperature dropped below 32°F, so the water on it turns to ice.'],
+  'Snow on frozen road': ['Snow on a frozen road', 'Snow is falling on a road that’s below freezing, so it can pack down into ice.'],
+  'Wet frozen road': ['Rain on a frozen road', 'Rain or melting snow is landing on a road that’s below 32°F. It can freeze into black ice you can’t see.'],
+  'Wet, near freezing': ['Wet and near freezing', 'The road is wet and close to 32°F. Bridges and shady spots can freeze first.'],
+  Refreeze: ['Melted snow refreezing', 'Snow melted earlier and is freezing again as it gets colder.'],
+  'Leftover snow or ice': ['Snow or ice from earlier', 'It snowed or rained in the last day and the road is still below freezing, so some may not have melted.'],
+  'Frost likely': ['Frost on the road', 'Damp air over a frozen road can leave a thin, slippery layer of frost.'],
+  'Frozen but dry': ['Cold but dry', 'Below freezing, but there’s no water on the road to freeze.'],
+  'Above freezing': ['Above freezing', 'Above 32°F, so water on the road won’t freeze.'],
+  'No data': ['No forecast', 'No forecast for this hour.'],
+};
+const say = (r) => PLAIN[r.short] || [r.short, r.reason];
+const TIP = ['', 'Drive a little slower and go easy on bridges, ramps and shady curves.', 'Wait if you can. If you go: slow down, brake gently, and leave extra space. Bridges freeze first.'];
 // Each stretch is scored at the hour you'd reach it, not the hour you leave (matters on long drives).
 const score = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h + (seg.off || 0), d.hours.length - 1));
 function addArrivalOffsets(route) {
@@ -79,7 +96,7 @@ const mapView = createMap('map', {
   onSegmentClick: (seg) => selectRoad(seg.road),
   tooltip: (seg) => {
     const r = score(ds(), seg, state.hour);
-    return `<b>${seg.road}</b><br><span class="t${r.level}">${WORDS[r.level]}</span> · road ${degF(r.surface)}<br>${r.reason}`;
+    return `<b>${seg.road}</b><br><span class="t${r.level}">${WORDS[r.level]}</span> · road ${degF(r.surface)}<br>${say(r)[0]}`;
   },
 });
 window.__freezeline = { map: mapView.map, state }; // for debugging in the console
@@ -235,7 +252,7 @@ function clockAt(t) {
   return `${hr % 12 || 12}:${String(min).padStart(2, '0')} ${hr < 12 ? 'AM' : 'PM'} · ${day(iso)}`;
 }
 
-// The answer for one departure hour: worst level, and how many miles have it ("Ice likely on 3.4 of 11 mi").
+// The answer for one departure hour: worst level, how many miles have it, and on which road ("Ice likely on 3.4 miles").
 // Each piece of road is scored at the time you reach it. Shared by the panel and the storm story.
 function driveSummary(d, i) {
   const segs = d.route.segments;
@@ -245,22 +262,28 @@ function driveSummary(d, i) {
   const total = m[0] + m[1] + m[2];
   const level = m[HIGH] > 0 ? HIGH : m[ELEVATED] > 0 ? ELEVATED : 0;
   const whole = (x) => x >= total - 0.05;
-  // "10.5 of 10.9 mi", never a misleading "11 of 11 mi" when part of the route is fine.
-  const of = (x) => (mi(x) === mi(total) ? `<span class="num">${x.toFixed(1)}</span> of <span class="num">${total.toFixed(1)}</span> mi` : `<span class="num">${mi(x)}</span> of <span class="num">${mi(total)}</span> mi`);
-  const title = level === HIGH ? (whole(m[HIGH]) ? 'Ice likely the whole way' : `Ice likely on ${of(m[HIGH])}`)
-    : level === ELEVATED ? (whole(m[ELEVATED]) ? 'Watch for ice the whole way' : `Watch for ice on ${of(m[ELEVATED])}`)
-      : 'Low ice risk the whole way';
   const n = level ? m[level] : 0;
+  const miles = (x) => `<span class="num">${mi(x)}</span> ${mi(x) === '1.0' ? 'mile' : 'miles'}`;
+  const title = level === HIGH ? (whole(n) ? 'Ice likely the whole way' : `Ice likely on ${miles(n)}`)
+    : level === ELEVATED ? (whole(n) ? 'Watch for ice the whole way' : `Watch for ice on ${miles(n)}`)
+      : 'Low ice risk the whole way';
+  // Where: the road with the most miles at that level.
+  // Long drives: the route number you see on signs ("NY 812"). Short drives: the street name.
+  const roadLabel = (nm) => { const ref = nm.match(/\(([^)]*)\)\s*$/)?.[1]; const base = nm.replace(/\s*\([^)]*\)\s*$/, ''); return (total > 50 && ref) || base || nm; };
+  const byRoad = new Map();
+  if (level && !whole(n)) segs.forEach((s, k) => { if (scores[k].level === level) byRoad.set(roadLabel(s.road), (byRoad.get(roadLabel(s.road)) || 0) + s.miles); });
+  const roads = [...byRoad].sort((x, y) => y[1] - x[1]);
+  const where = roads.length ? `${roads.length > 1 ? 'Mostly on' : 'On'} <b>${roads[0][0]}</b>` : '';
   const short = level === 0 ? 'Low risk' : `${level === HIGH ? 'Ice' : 'Watch'} ${whole(n) ? 'all ' + mi(total) : mi(n)} mi`;
-  return { segs, scores, m, total, level, title, short };
+  return { segs, scores, m, total, level, title, short, where };
 }
 
 function renderDrive(d, i) {
-  const { segs, scores, total, level, title } = driveSummary(d, i);
+  const { segs, scores, total, level, title, where } = driveSummary(d, i);
 
   const [a, b] = [d.windowStart, d.windowEnd];
   const highAt = (h) => segs.some((s) => score(d, s, h).level === HIGH);
-  const sub = `If you leave at <b>${clock(d.hours[i])}</b> · <span class="num">${mi(total)}</span> mi drive`;
+  const sub = where ? `${where} · if you leave at <b>${clock(d.hours[i])}</b>` : `If you leave at <b>${clock(d.hours[i])}</b> · <span class="num">${mi(total)}</span> mi drive`;
   setVerdict(level, title, sub);
   if (!highAt(i)) {
     let next = -1;
@@ -276,13 +299,25 @@ function renderDrive(d, i) {
     else setReco('bad', 'Ice for this whole forecast. Stay off the road if you can.');
   }
 
-  $('#list-title').textContent = 'Roads on this drive';
+  $('#list-title').innerHTML = 'Roads on this drive <small>Tap a road to see why</small>';
+  let opened = false;
   $('#rows').innerHTML = roadRuns(segs).map((run) => {
     const rs = run.idx.map((k) => scores[k]);
     const lvl = Math.max(...rs.map((r) => r.level));
-    const r = rs.find((x) => x.level === lvl);
-    const miles = run.idx.reduce((s, k) => s + segs[k].miles, 0);
-    return rowHTML(run.name, lvl, `${mi(miles)} mi · ${lvl ? r.short.toLowerCase() : 'no ice expected'}`, `<span class="t${lvl}">${lvl === HIGH ? 'Ice' : lvl === ELEVATED ? 'Watch' : 'Low'}</span>`);
+    const at = run.idx.find((k) => scores[k].level === lvl);
+    const r = scores[at];
+    const miles = run.idx.reduce((x, k) => x + segs[k].miles, 0);
+    const hit = run.idx.filter((k) => scores[k].level === lvl).reduce((x, k) => x + segs[k].miles, 0);
+    const span = `${mi(lvl ? hit : miles)} mi`; // icy roads: just the icy miles
+    const sub = lvl ? `${say(r)[0]} · ${span}` : `No ice expected · ${span}`;
+    // The tapped road (first stretch with that name) explains itself.
+    let more = '';
+    if (state.road === run.name && !opened) {
+      opened = true;
+      const when = d.hours[Math.min(i + (segs[at].off || 0), d.hours.length - 1)];
+      more = `<div class="row-more"><p>${say(r)[1]}</p><p class="row-facts">Road about <b>${degF(r.surface)}</b> when you get there, around <b>${clock(when)}</b>.</p>${TIP[lvl] ? `<p class="row-tip t${lvl}">${TIP[lvl]}</p>` : ''}</div>`;
+    }
+    return rowHTML(run.name, lvl, sub, `<span class="t${lvl}">${LEVEL_WORDS[lvl]}</span>`, null, more);
   }).join('');
 }
 
@@ -311,7 +346,7 @@ function renderPlow(d, i) {
     setVerdict(0, 'No roads reach ice risk', 'Forecasts update every hour. Check back tonight.', 'i-plow');
     setReco(null, '');
   }
-  $('#list-title').textContent = `Treatment order · ${icing.length} of ${ranked.length} roads ice over`;
+  $('#list-title').innerHTML = `Treatment order · ${icing.length} of ${ranked.length} roads ice over`;
   $('#rows').innerHTML = ranked.map((r, n) => {
     const now = Math.max(...r.k.segments.map((s) => score(d, s, i).level));
     const sub = r.first < 0 ? 'No ice risk in this forecast'
@@ -321,12 +356,12 @@ function renderPlow(d, i) {
   }).join('');
 }
 
-function rowHTML(name, lvl, sub, end, key) {
+function rowHTML(name, lvl, sub, end, key, more = '') {
   const roadKey = key || name;
   return `<li><button type="button" class="row" data-road="${encodeURIComponent(roadKey)}" aria-current="${state.road === roadKey}">
     <span class="dot" style="background:${COLORS[lvl]}" aria-hidden="true"></span>
     <span><span class="row-name">${name}</span><span class="row-sub">${sub}</span></span>
-    <span class="row-end">${end}</span></button></li>`;
+    <span class="row-end">${end}</span></button>${more}</li>`;
 }
 
 function buildBars() {
@@ -817,7 +852,6 @@ function startDrive(search = true) {
 
 /* ---------- onboarding: the real map replays Dec 23, 2022 on a loop ---------- */
 const ob = $('#onboard');
-const LEVEL_WORDS = ['Low', 'Watch for ice', 'Ice likely'];
 let obLoop = 0;
 let obPrev = null;
 function obFrame(t) {

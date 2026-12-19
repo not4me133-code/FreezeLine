@@ -275,6 +275,16 @@ input { caret-color: var(--blue); }
 .order { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--soft); font-size: 11px; font-weight: 700; margin-right: 8px; vertical-align: 1px; font-variant-numeric: tabular-nums; }
 .row:hover .order { background: var(--surface); }
 .tag { display: inline-block; font-size: 12px; font-weight: 650; color: var(--blue); margin-left: 6px; }
+.list-title small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px; letter-spacing: 0; }
+/* The tapped road explains itself: why, how cold, what to do. */
+.row-more { padding: 2px 0 14px 24px; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.row-more p { margin: 0 0 6px; text-wrap: pretty; }
+.row-facts { color: var(--muted); }
+.row-facts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.row-tip { --c: var(--l1); margin: 8px 0 0 !important; padding: 8px 12px; border-radius: var(--r-sm); color: var(--ink) !important;
+  background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
+.row-tip.t2 { --c: var(--l2); }
+.rows li:has(.row-more) + li::before { opacity: 1; }
 
 .fine { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--muted); }
 .fine p { margin: 0 0 8px; }

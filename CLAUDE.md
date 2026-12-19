@@ -17,6 +17,7 @@ surface = min(air temp, soil_temperature_0cm); precip counts when >= 0.1 mm.
 - Checked against real KBUF airport observations for Dec 23 2022 (Iowa Environmental Mesonet ASOS): the model's flash freeze is within ~1 h of the real one.
 - Low: everything else.
 Never say "safe". Say "Low / Elevated / High forecast risk" and always show the reason.
+On screen, reasons are in plain words (PLAIN in js/app.js, keyed by risk.js `short`); a tapped road explains why, the road temperature when you get there, and what to do. Headlines say how many miles and on which road ("Ice likely on 11 miles · Mostly on NY 812"), never "11 of 431 mi".
 
 ## Design rules
 - Full-height dark map is the canvas; compact side rail (left on desktop, below map on phones). No marketing hero, no card grids.
