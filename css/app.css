@@ -258,8 +258,8 @@ input { caret-color: var(--blue); }
 /* Road list */
 .list-title { font-size: 15px; font-weight: 700; letter-spacing: -.005em; margin: 28px 0 4px; }
 .rows { list-style: none; margin: 0; padding: 0; }
-.rows li { position: relative; }
-.rows li + li::before { content: ""; position: absolute; top: 0; left: 24px; right: 0; height: 1px; background: var(--line); }
+.rows > li { position: relative; }
+.rows > li + li::before { content: ""; position: absolute; top: 0; left: 24px; right: 0; height: 1px; background: var(--line); }
 .row {
   width: calc(100% + 20px); margin: 0 -10px; display: grid; grid-template-columns: 10px 1fr auto; gap: 0 14px; align-items: center; min-height: 60px;
   padding: 11px 10px; border: 0; border-radius: var(--r-md); background: none; text-align: left;
@@ -267,7 +267,7 @@ input { caret-color: var(--blue); }
 .row:hover { background: var(--soft); }
 .row[aria-current="true"] { background: color-mix(in srgb, var(--blue) 8%, var(--surface)); }
 .row[aria-current="true"] .row-name { color: var(--blue); }
-.rows li:has(.row:hover) + li::before, .rows li:hover::before, .rows li:has(.row[aria-current="true"])::before, .rows li:has(.row[aria-current="true"]) + li::before { opacity: 0; }
+.rows > li:has(.row:hover) + li::before, .rows > li:hover::before, .rows > li:has(.row[aria-current="true"])::before, .rows > li:has(.row[aria-current="true"]) + li::before { opacity: 0; }
 .dot { width: 10px; height: 10px; border-radius: 50%; }
 .row-name { font-weight: 600; font-size: 15px; display: block; line-height: 1.3; }
 .row-sub { color: var(--muted); font-size: 13px; display: block; margin-top: 1px; }
@@ -276,15 +276,14 @@ input { caret-color: var(--blue); }
 .row:hover .order { background: var(--surface); }
 .tag { display: inline-block; font-size: 12px; font-weight: 650; color: var(--blue); margin-left: 6px; }
 .list-title small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px; letter-spacing: 0; }
-/* The tapped road explains itself: why, how cold, what to do. */
-.row-more { padding: 2px 0 14px 24px; font-size: 13px; line-height: 1.5; color: var(--ink); }
-.row-more p { margin: 0 0 6px; text-wrap: pretty; }
-.row-facts { color: var(--muted); }
-.row-facts b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.row-tip { --c: var(--l1); margin: 8px 0 0 !important; padding: 8px 12px; border-radius: var(--r-sm); color: var(--ink) !important;
-  background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
-.row-tip.t2 { --c: var(--l2); }
-.rows li:has(.row-more) + li::before { opacity: 1; }
+/* The tapped road opens into one card: the row on top, this road's own forecast below. */
+.rows > li:has(.row-more) { margin: 0 -10px; padding: 0 10px 14px; border-radius: var(--r-md); background: var(--soft); }
+.rows > li:has(.row-more) .row { background: none; }
+.rows > li:has(.row-more) .row-name { color: var(--ink); }
+.rows > li:has(.row-more) + li::before { opacity: 0; }
+.row-more { padding-left: 24px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.rd-line { margin: 0; }
+.rd-line b { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .fine { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--muted); }
 .fine p { margin: 0 0 8px; }
@@ -552,3 +551,18 @@ body.story :is(.story-live, .story-close) { animation: pop-in .45s var(--ease) .
 
 /* Paragraphs never end on a lone word */
 :is(.ob-lead, .story-body, .verdict-sub, .empty-state p, .about p, .about li, .fine p, .reco span) { text-wrap: pretty; }
+
+/* d: the road's own timeline. Times on the left, a rail, what happened; your pass is the loud row. */
+.rd-plan { --tc: 48px; list-style: none; margin: 2px 0 0; padding: 0; }
+.rd-plan.wide { --tc: 80px; }
+.rd-plan li { position: relative; display: grid; grid-template-columns: var(--tc) 12px 1fr; column-gap: 10px; align-items: center; min-height: 30px; font-size: 14px; }
+.rd-plan li:not(.you, .end) { color: var(--ink); }
+.rd-plan li::before { content: ""; position: absolute; left: calc(var(--tc) + 15px); top: 0; bottom: 0; width: 2px; background: var(--line); }
+.rd-plan li:first-child::before { top: 50%; }
+.rd-plan li:last-child::before { bottom: 50%; }
+.rd-time { text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-dot { position: relative; z-index: 1; justify-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 3px var(--soft); }
+.rd-plan li.you { font-weight: 650; min-height: 34px; }
+.rd-plan li.you .rd-time { color: inherit; font-weight: 650; }
+.rd-plan li.you .rd-dot { width: 12px; height: 12px; background: currentColor; }
+.rd-plan li.end { color: var(--muted); }

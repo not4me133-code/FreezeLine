@@ -42,7 +42,11 @@ export function scoreHour(p, i) {
     }
   }
   if (surface <= 0 && wet3) {
-    return { level: HIGH, reason: SNOW.has(code) ? 'Snow falling on frozen pavement' : 'Fresh moisture on frozen pavement', short: SNOW.has(code) ? 'Snow on frozen road' : 'Wet frozen road', surface };
+    // Name what actually fell (the last wet hour in the window), not the weather at this hour:
+    // snow that stopped an hour ago is still snow on the road.
+    let k = i; while (k > i - 2 && (p.precip[k] || 0) < WET) k--;
+    const snow = SNOW.has(p.code[k]);
+    return { level: HIGH, reason: snow ? 'Fresh snow on frozen pavement' : 'Fresh rain on frozen pavement', short: snow ? 'Snow on frozen road' : 'Wet frozen road', surface };
   }
   if (surface >= -2 && surface <= 2 && wet12) return { level: ELEVATED, reason: 'Wet roads near freezing (28 to 36°F)', short: 'Wet, near freezing', surface };
   // Leftovers: snow or rain from the last 24 h doesn't vanish when it stops. On a frozen road it stays as

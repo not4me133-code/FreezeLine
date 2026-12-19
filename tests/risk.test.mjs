@@ -65,3 +65,11 @@ test('more than a day after the last snow, dry cold goes back to low', () => {
   p.precip[0] = 2; p.code[0] = 75;
   assert.equal(scoreHour(p, 30).level, LOW);
 });
+
+test('names what fell, not the sky at this hour: snow that just stopped is still snow', () => {
+  const p = hours(6, { air: -4, soil: -2, dew: -6, precip: 0, code: 3 });
+  p.precip[3] = 1.2; p.code[3] = 73; // snow two hours ago, cloudy now
+  const r = scoreHour(p, 5);
+  assert.equal(r.level, HIGH);
+  assert.equal(r.short, 'Snow on frozen road');
+});

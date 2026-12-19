@@ -46,22 +46,67 @@ const icon = (id) => `<svg class="ico"><use href="#${id}"/></svg>`;
 
 /* ---------- data helpers ---------- */
 const ds = () => (state.source === 'replay' ? state.replay : state.live);
-// Plain words for each risk reason (keyed by risk.js "short"): a few words for the row, a sentence for why.
+// Plain words for each risk reason (keyed by risk.js "short"), for the road rows and map popups.
 const PLAIN = {
-  'Freezing rain': ['Freezing rain', 'Rain is freezing as soon as it hits the road, coating it in clear ice.'],
-  'Flash freeze': ['Wet road freezing fast', 'The road got wet, then the temperature dropped below 32°F, so the water on it turns to ice.'],
-  'Snow on frozen road': ['Snow on a frozen road', 'Snow is falling on a road that’s below freezing, so it can pack down into ice.'],
-  'Wet frozen road': ['Rain on a frozen road', 'Rain or melting snow is landing on a road that’s below 32°F. It can freeze into black ice you can’t see.'],
-  'Wet, near freezing': ['Wet and near freezing', 'The road is wet and close to 32°F. Bridges and shady spots can freeze first.'],
-  Refreeze: ['Melted snow refreezing', 'Snow melted earlier and is freezing again as it gets colder.'],
-  'Leftover snow or ice': ['Snow or ice from earlier', 'It snowed or rained in the last day and the road is still below freezing, so some may not have melted.'],
-  'Frost likely': ['Frost on the road', 'Damp air over a frozen road can leave a thin, slippery layer of frost.'],
-  'Frozen but dry': ['Cold but dry', 'Below freezing, but there’s no water on the road to freeze.'],
-  'Above freezing': ['Above freezing', 'Above 32°F, so water on the road won’t freeze.'],
-  'No data': ['No forecast', 'No forecast for this hour.'],
+  'Freezing rain': 'Freezing rain',
+  'Flash freeze': 'Wet road freezing fast',
+  'Snow on frozen road': 'Snow on a frozen road',
+  'Wet frozen road': 'Rain on a frozen road',
+  'Wet, near freezing': 'Wet and near freezing',
+  Refreeze: 'Melted snow refreezing',
+  'Leftover snow or ice': 'Snow or ice from earlier',
+  'Frost likely': 'Frost on the road',
+  'Frozen but dry': 'Cold but dry',
+  'Above freezing': 'Above freezing',
+  'No data': 'No forecast',
 };
-const say = (r) => PLAIN[r.short] || [r.short, r.reason];
-const TIP = ['', 'Drive a little slower and go easy on bridges, ramps and shady curves.', 'Wait if you can. If you go: slow down, brake gently, and leave extra space. Bridges freeze first.'];
+const say = (r) => PLAIN[r.short] || r.short;
+// What this stretch's own forecast says around the time you reach it.
+const SNOWY = new Set([71, 73, 75, 77, 85, 86]); const ICY = new Set([56, 57, 66, 67]);
+const kindOf = (code) => (ICY.has(code) ? 'Freezing rain' : SNOWY.has(code) ? 'Snow' : 'Rain');
+function roadFacts(d, seg, i, lvl) {
+  const P = d.points[seg.point]; const last = d.hours.length - 1;
+  const at = Math.min(i + (seg.off || 0), last);
+  const lv = (h) => scoreHour(P, h).level;
+  const surf = (h) => Math.min(P.air[h], P.soil[h]);
+  let wet = -1; // last hour with rain or snow, up to a day back
+  for (let h = at; h >= Math.max(0, at - 24); h--) if ((P.precip[h] || 0) >= 0.1) { wet = h; break; }
+  let wetStart = wet;
+  while (wetStart > 0 && wetStart > at - 24 && (P.precip[wetStart - 1] || 0) >= 0.1) wetStart--;
+  const runs = []; // what fell, oldest first: rain, then freezing rain, then snow are separate
+  for (let h = wetStart; wet >= 0 && h <= wet; h++) {
+    const k = kindOf(P.code[h]); const r = runs.at(-1);
+    if (r && r.kind === k) r.end = h; else runs.push({ start: h, end: h, kind: k, onFrozen: surf(h) <= 0 });
+  }
+  let froze = -1; // when the road dropped below 32°F, if it did in the last day
+  for (let h = at; h > Math.max(0, at - 24); h--) if (surf(h) <= 0 && surf(h - 1) > 0) { froze = h; break; }
+  let clears = -1;
+  if (lvl) for (let h = at + 1; h <= last; h++) if (lv(h) < lvl) { clears = h; break; }
+  return { at, wet, kind: wet < 0 ? null : kindOf(P.code[wet]), runs: runs.slice(-2), froze, clears, after: clears >= 0 ? lv(clears) : null, surface: surf(at) };
+}
+const hr = (d, h) => clock(d.hours[h]);
+// The tapped road's own timeline: what happened, in order, with your pass at its real time.
+function detailHTML(d, seg, i, lvl) {
+  const f = roadFacts(d, seg, i, lvl);
+  if (!lvl) return `<p class="rd-line">You pass at ${hr(d, f.at)} · road <b>${degF(f.surface)}</b>, ${f.surface > 0 ? 'above freezing' : 'cold but dry'}</p>`;
+  const dayOf = (h) => d.hours[h].slice(0, 10);
+  const tag = (h, label) => (dayOf(h) === dayOf(f.at) ? label : `${day(d.hours[h]).split(' ')[0]} ${label}`); // "Fri 11 PM"
+  const ev = []; // [hour, order when tied, class, text]
+  if (f.froze >= 0 && f.froze <= f.at) ev.push([f.froze, 0, '', 'Road drops below freezing']);
+  for (const r of f.runs) {
+    const what = r.kind === 'Freezing rain' ? 'Freezing rain coats the road' : r.onFrozen ? `${r.kind} lands on the frozen road` : `${r.kind} wets the road`;
+    const text = r.end === f.at ? `${r.kind} starts` : r.end - r.start < 2 ? what : `${what} until ${hr(d, r.end)}`; // short spells: just when
+    ev.push([r.start, 1, '', text]);
+  }
+  const falling = f.wet === f.at ? `${{ Snow: 'snowing', Rain: 'raining', 'Freezing rain': 'freezing rain' }[f.kind]}, ` : '';
+  ev.push([f.at, 2, `you t${lvl}`, `You pass · road ${degF(f.surface)}, ${falling}${lvl === HIGH ? 'icy' : 'slick spots'}`]);
+  if (f.clears >= 0) ev.push([f.clears, 3, 'end', f.after === 0 ? 'Ice risk ends' : 'Ice eases, still watch for ice']);
+  else ev.push([Infinity, 3, 'end', lvl === HIGH ? 'Still icy when the forecast ends' : 'Still slick when the forecast ends']);
+  ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const labels = ev.map(([h]) => (h === Infinity ? 'Later' : tag(h, hr(d, h))));
+  const wide = labels.some((l) => /^[A-Z][a-z]{2} /.test(l)); // a weekday needs a wider time column
+  return `<ol class="rd-plan${wide ? ' wide' : ''}">${ev.map(([, , cls, text], k) => `<li class="${cls}"><span class="rd-time">${labels[k]}</span><span class="rd-dot"></span><span>${text}</span></li>`).join('')}</ol>`;
+}
 // Each stretch is scored at the hour you'd reach it, not the hour you leave (matters on long drives).
 const score = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h + (seg.off || 0), d.hours.length - 1));
 function addArrivalOffsets(route) {
@@ -96,7 +141,7 @@ const mapView = createMap('map', {
   onSegmentClick: (seg) => selectRoad(seg.road),
   tooltip: (seg) => {
     const r = score(ds(), seg, state.hour);
-    return `<b>${seg.road}</b><br><span class="t${r.level}">${WORDS[r.level]}</span> · road ${degF(r.surface)}<br>${say(r)[0]}`;
+    return `<b>${seg.road}</b><br><span class="t${r.level}">${WORDS[r.level]}</span> · road ${degF(r.surface)}<br>${say(r)}`;
   },
 });
 window.__freezeline = { map: mapView.map, state }; // for debugging in the console
@@ -309,13 +354,12 @@ function renderDrive(d, i) {
     const miles = run.idx.reduce((x, k) => x + segs[k].miles, 0);
     const hit = run.idx.filter((k) => scores[k].level === lvl).reduce((x, k) => x + segs[k].miles, 0);
     const span = `${mi(lvl ? hit : miles)} mi`; // icy roads: just the icy miles
-    const sub = lvl ? `${say(r)[0]} · ${span}` : `No ice expected · ${span}`;
+    const sub = lvl ? `${say(r)} · ${span}` : `No ice expected · ${span}`;
     // The tapped road (first stretch with that name) explains itself.
     let more = '';
     if (state.road === run.name && !opened) {
       opened = true;
-      const when = d.hours[Math.min(i + (segs[at].off || 0), d.hours.length - 1)];
-      more = `<div class="row-more"><p>${say(r)[1]}</p><p class="row-facts">Road about <b>${degF(r.surface)}</b> when you get there, around <b>${clock(when)}</b>.</p>${TIP[lvl] ? `<p class="row-tip t${lvl}">${TIP[lvl]}</p>` : ''}</div>`;
+      more = `<div class="row-more">${detailHTML(d, segs[at], i, lvl)}</div>`;
     }
     return rowHTML(run.name, lvl, sub, `<span class="t${lvl}">${LEVEL_WORDS[lvl]}</span>`, null, more);
   }).join('');
