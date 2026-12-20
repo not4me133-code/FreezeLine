@@ -1,15 +1,21 @@
-import { scoreHour, HIGH, ELEVATED, cToF } from './risk.js';
+import { scoreHour, HIGH, ELEVATED, UNKNOWN, cToF } from './risk.js';
 import { suggest, searchAddress, locate, route, forecast, reverse, detectBridges, fetchNwsAlerts } from './live.js';
 import { isBridgeName } from './geo.js';
 import { createMap } from './map.js';
 
 const $ = (s) => document.querySelector(s);
 const PALETTE = { light: ['#1e8e3e', '#e8710a', '#d93025'], dark: ['#34a853', '#f29436', '#f2564a'] };
+const UNKNOWN_COLOR = { light: '#8b9097', dark: '#7c828a' };
 const theme = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 let COLORS = PALETTE[theme()];
+const lvlColor = (l) => (l < 0 ? UNKNOWN_COLOR[theme()] : COLORS[l]);
+const lvlCls = (l) => (l < 0 ? 't-na' : `t${l}`);
 const WORDS = ['Low ice risk', 'Watch for ice', 'Ice likely'];
 const LEVEL_WORDS = ['Low', 'Watch for ice', 'Ice likely'];
 const ICONS = ['i-car', 'i-snow', 'i-alert'];
+const lvlWord = (l) => (l < 0 ? 'No forecast data' : WORDS[l]);
+const lvlShort = (l) => (l < 0 ? 'No data' : LEVEL_WORDS[l]);
+const lvlIcon = (l) => (l < 0 ? 'i-history' : ICONS[l]);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Motion: things arrive with a quick, confident ease-out. With reduced motion they only fade.
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
@@ -88,6 +94,7 @@ function roadFacts(d, seg, i, lvl) {
 const hr = (d, h) => clock(d.hours[h]);
 // The tapped road's own timeline: what happened, in order, with your pass at its real time.
 function detailHTML(d, seg, i, lvl) {
+  if (lvl < 0) return '<p class="rd-line">No forecast data for this hour. Check your state 511 report.</p>';
   const f = roadFacts(d, seg, i, lvl);
   if (!lvl) return `<p class="rd-line">You pass at ${hr(d, f.at)} · road <b>${degF(f.surface)}</b>, ${f.surface > 0 ? 'above freezing' : 'cold but dry'}</p>`;
   const dayOf = (h) => d.hours[h].slice(0, 10);
@@ -108,8 +115,9 @@ function detailHTML(d, seg, i, lvl) {
   const wide = labels.some((l) => /^[A-Z][a-z]{2} /.test(l)); // a weekday needs a wider time column
   return `<ol class="rd-plan${wide ? ' wide' : ''}">${ev.map(([, , cls, text], k) => `<li class="${cls}"><span class="rd-time">${labels[k]}</span><span class="rd-dot"></span><span>${text}</span></li>`).join('')}</ol>`;
 }
-// Each stretch is scored at the hour you'd reach it, not the hour you leave (matters on long drives).
-const score = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h + (seg.off || 0), d.hours.length - 1));
+// Drivers see each stretch at the hour they reach it; plow crews see the road at clock hour h (no travel offset).
+const scoreAt = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h, d.hours.length - 1));
+const score = (d, seg, h) => (state.view === 'plow' ? scoreAt(d, seg, h) : scoreAt(d, seg, h + (seg.off || 0)));
 function addArrivalOffsets(route) {
   for (const s of route.segments) s.off = Math.floor(((s.startMi / route.miles) * route.minutes) / 60);
   return route;
@@ -144,7 +152,7 @@ const mapView = createMap('map', {
   onSegmentClick: (seg) => selectRoad(seg.road),
   tooltip: (seg) => {
     const r = score(ds(), seg, state.hour);
-    return `<b>${seg.road}</b><br><span class="t${r.level}">${WORDS[r.level]}</span> · road ${degF(r.surface)}<br>${say(r)}`;
+    return `<b>${seg.road}</b><br><span class="${lvlCls(r.level)}">${lvlWord(r.level)}</span>${r.surface == null ? '' : ` · road ${degF(r.surface)}`}<br>${say(r)}`;
   },
 });
 window.__freezeline = { map: mapView.map, state }; // for debugging in the console
@@ -219,7 +227,7 @@ function render() {
   $('#leave-label').textContent = state.view === 'commute' ? 'Leaving at' : 'Time';
   $('#hour').setAttribute('aria-label', state.view === 'commute' ? 'Departure time' : 'Time');
 
-  if (!state.playing) { paintTo(drawnSegs.map((s) => COLORS[score(d, s, i).level])); placePlayhead(i, true); }
+  if (!state.playing) { paintTo(drawnSegs.map((s) => lvlColor(score(d, s, i).level))); placePlayhead(i, true); }
   [...$('#bars').children].forEach((b, k) => b.classList.toggle('on', k === i - d.windowStart));
   if (state.view === 'commute') renderDrive(d, i); else renderPlow(d, i);
   animateRows();
@@ -227,9 +235,9 @@ function render() {
 }
 
 // Update the answer in place (not by rebuilding it), so the badge color can fade between levels.
-function setVerdict(level, title, sub, iconId = ICONS[level]) {
+function setVerdict(level, title, sub, iconId = lvlIcon(level)) {
   const badge = $('#badge');
-  badge.style.setProperty('--c', COLORS[level]);
+  badge.style.setProperty('--c', lvlColor(level));
   if (badge.dataset.icon !== iconId) { badge.innerHTML = icon(iconId); badge.dataset.icon = iconId; }
   // The badge gives a small pulse when the risk level changes, so the change is noticed.
   if (badge.dataset.level !== String(level)) {
@@ -269,7 +277,7 @@ function paintAt(t) {
   const h = Math.floor(t); const f = t - h;
   const next = Math.min(h + 1, d.windowEnd);
   cancelAnimationFrame(tweenRaf);
-  shown = drawnSegs.map((s) => mix(COLORS[score(d, s, h).level], COLORS[score(d, s, next).level], f * f * (3 - 2 * f)));
+  shown = drawnSegs.map((s) => mix(lvlColor(score(d, s, h).level), lvlColor(score(d, s, next).level), f * f * (3 - 2 * f)));
   mapView.paint(shown, state.road);
 }
 // Jumping to another hour: the road fades to its new colors instead of snapping.
@@ -306,37 +314,42 @@ function driveSummary(d, i) {
   const segs = d.route.segments;
   const scores = segs.map((s) => score(d, s, i));
   const m = [0, 0, 0];
-  segs.forEach((s, k) => { m[scores[k].level] += s.miles; });
-  const total = m[0] + m[1] + m[2];
-  const level = m[HIGH] > 0 ? HIGH : m[ELEVATED] > 0 ? ELEVATED : 0;
+  let unknownMi = 0;
+  segs.forEach((s, k) => { if (scores[k].level < 0) unknownMi += s.miles; else m[scores[k].level] += s.miles; });
+  const total = m[0] + m[1] + m[2] + unknownMi;
   const whole = (x) => x >= total - 0.05;
-  const n = level ? m[level] : 0;
   const miles = (x) => `<span class="num">${mi(x)}</span> ${mi(x) === '1.0' ? 'mile' : 'miles'}`;
+  const level = m[HIGH] > 0 ? HIGH : m[ELEVATED] > 0 ? ELEVATED : unknownMi > 0 ? UNKNOWN : 0;
+  const n = level > 0 ? m[level] : level === UNKNOWN ? unknownMi : 0;
   const title = level === HIGH ? (whole(n) ? 'Ice likely the whole way' : `Ice likely on ${miles(n)}`)
     : level === ELEVATED ? (whole(n) ? 'Watch for ice the whole way' : `Watch for ice on ${miles(n)}`)
-      : 'Low ice risk the whole way';
+      : level === UNKNOWN ? (whole(n) ? 'No forecast data' : `No forecast for ${miles(n)}`)
+        : 'Low ice risk the whole way';
   // Where: the road with the most miles at that level.
   // Long drives: the route number you see on signs ("NY 812"). Short drives: the street name.
   const roadLabel = (nm) => { const ref = nm.match(/\(([^)]*)\)\s*$/)?.[1]; const base = nm.replace(/\s*\([^)]*\)\s*$/, ''); return (total > 50 && ref) || base || nm; };
   const byRoad = new Map();
-  if (level && !whole(n)) segs.forEach((s, k) => { if (scores[k].level === level) byRoad.set(roadLabel(s.road), (byRoad.get(roadLabel(s.road)) || 0) + s.miles); });
+  if (level !== 0 && !whole(n)) segs.forEach((s, k) => { if (scores[k].level === level) byRoad.set(roadLabel(s.road), (byRoad.get(roadLabel(s.road)) || 0) + s.miles); });
   const roads = [...byRoad].sort((x, y) => y[1] - x[1]);
   const where = roads.length ? `${roads.length > 1 ? 'Mostly on' : 'On'} <b>${roads[0][0]}</b>` : '';
-  const short = level === 0 ? 'Low risk' : `${level === HIGH ? 'Ice' : 'Watch'} ${whole(n) ? 'all ' + mi(total) : mi(n)} mi`;
-  return { segs, scores, m, total, level, title, short, where };
+  const short = level === 0 ? 'Low risk' : level === UNKNOWN ? 'No data' : `${level === HIGH ? 'Ice' : 'Watch'} ${whole(n) ? 'all ' + mi(total) : mi(n)} mi`;
+  return { segs, scores, m, unknownMi, total, level, title, short, where };
 }
 
 function renderDrive(d, i) {
-  const { segs, scores, total, level, title, where } = driveSummary(d, i);
+  const { segs, scores, unknownMi, total, level, title, where } = driveSummary(d, i);
 
   const [a, b] = [d.windowStart, d.windowEnd];
   const highAt = (h) => segs.some((s) => score(d, s, h).level === HIGH);
   const sub = where ? `${where} · if you leave at <b>${clock(d.hours[i])}</b>` : `If you leave at <b>${clock(d.hours[i])}</b> · <span class="num">${mi(total)}</span> mi drive`;
   setVerdict(level, title, sub);
-  if (!highAt(i)) {
+  if (level === UNKNOWN) {
+    setReco('warn', 'Forecast data is incomplete for this hour. Check your state 511 report.');
+  } else if (!highAt(i)) {
     let next = -1;
     for (let h = i + 1; h <= b; h++) if (highAt(h)) { next = h; break; }
     if (next > 0) setReco('warn', `Ice starts around <b>${clock(d.hours[next])}</b>. Leave before then.`, next);
+    else if (unknownMi > 0) setReco('warn', `No forecast for <span class="num">${mi(unknownMi)}</span> mi at this hour. Check your state 511 report.`);
     else setReco(level === ELEVATED ? 'good' : null, level === ELEVATED ? 'No ice likely in this forecast. Just watch for slick spots.' : '');
   } else {
     let before = -1; let after = -1;
@@ -351,20 +364,21 @@ function renderDrive(d, i) {
   let opened = false;
   $('#rows').innerHTML = roadRuns(segs).map((run) => {
     const rs = run.idx.map((k) => scores[k]);
-    const lvl = Math.max(...rs.map((r) => r.level));
+    const hasKnown = rs.some((r) => r.level >= 0);
+    const lvl = hasKnown ? Math.max(...rs.map((r) => r.level)) : UNKNOWN;
     const at = run.idx.find((k) => scores[k].level === lvl);
     const r = scores[at];
     const miles = run.idx.reduce((x, k) => x + segs[k].miles, 0);
     const hit = run.idx.filter((k) => scores[k].level === lvl).reduce((x, k) => x + segs[k].miles, 0);
-    const span = `${mi(lvl ? hit : miles)} mi`; // icy roads: just the icy miles
-    const sub = lvl ? `${say(r)} · ${span}` : `No ice expected · ${span}`;
+    const span = `${mi(lvl !== 0 ? hit : miles)} mi`; // icy or missing roads: just those miles
+    const sub = lvl < 0 ? `No forecast data · ${span}` : lvl ? `${say(r)} · ${span}` : `No ice expected · ${span}`;
     // The tapped road (first stretch with that name) explains itself.
     let more = '';
     if (state.road === run.name && !opened) {
       opened = true;
       more = `<div class="row-more">${detailHTML(d, segs[at], i, lvl)}</div>`;
     }
-    return rowHTML(run.name, lvl, sub, `<span class="t${lvl}">${LEVEL_WORDS[lvl]}</span>`, null, more);
+    return rowHTML(run.name, lvl, sub, `<span class="${lvlCls(lvl)}">${lvlShort(lvl)}</span>`, null, more);
   }).join('');
 }
 
@@ -372,11 +386,15 @@ function rankCorridors(d) {
   const [a, b] = [d.windowStart, d.windowEnd];
   return corridors(d).map((k) => {
     let first = -1;
-    for (let h = a; h <= b; h++) if (k.segments.some((s) => score(d, s, h).level === HIGH)) { first = h; break; }
+    for (let h = a; h <= b; h++) if (k.segments.some((s) => scoreAt(d, s, h).level === HIGH)) { first = h; break; }
     const len = k.segments.reduce((x, s) => x + s.miles, 0);
-    const share = first < 0 ? 0 : k.segments.filter((s) => score(d, s, first).level === HIGH).reduce((x, s) => x + s.miles, 0) / len;
-    const why = first < 0 ? null : k.segments.map((s) => score(d, s, first)).find((r) => r.level === HIGH).reason;
-    return { k, first, share, why };
+    const share = first < 0 ? 0 : k.segments.filter((s) => scoreAt(d, s, first).level === HIGH).reduce((x, s) => x + s.miles, 0) / len;
+    const why = first < 0 ? null : k.segments.map((s) => scoreAt(d, s, first)).find((r) => r.level === HIGH).reason;
+    const missing = k.segments.every((s) => {
+      for (let h = a; h <= b; h++) if (scoreAt(d, s, h).level >= 0) return false;
+      return true;
+    });
+    return { k, first, share, why, missing };
   }).sort((x, y) => (x.first < 0) - (y.first < 0) || x.first - y.first || (y.k.bridge ? 1 : 0) - (x.k.bridge ? 1 : 0) || y.share - x.share);
 }
 
@@ -384,6 +402,7 @@ function renderPlow(d, i) {
   const ranked = state.ranked || (state.ranked = rankCorridors(d));
   const icing = ranked.filter((r) => r.first >= 0);
   const top = icing[0];
+  const anyMissing = ranked.some((r) => r.missing);
   if (top) {
     const pre = Math.max(d.windowStart, top.first - 2);
     if (top.first <= d.windowStart) {
@@ -399,15 +418,19 @@ function renderPlow(d, i) {
         `Ice likely there at <b>${clock(d.hours[top.first])}</b>${top.k.bridge ? '. It’s a bridge, and bridges freeze first' : ''}.`, 'i-plow');
       setReco('warn', `Pre-treat it <b>by ${clock(d.hours[pre])}</b>`, pre);
     }
+  } else if (anyMissing) {
+    setVerdict(UNKNOWN, 'Forecast data incomplete', 'Some roads have no forecast data. Check your state 511 report.', 'i-plow');
+    setReco('warn', 'Cannot confirm all roads are clear without complete forecast data.');
   } else {
     setVerdict(0, 'No roads reach ice risk', 'Forecasts update every hour. Check back tonight.', 'i-plow');
     setReco(null, '');
   }
   $('#list-title').innerHTML = `Treatment order · ${icing.length} of ${ranked.length} roads ice over`;
   $('#rows').innerHTML = ranked.map((r, n) => {
-    const now = Math.max(...r.k.segments.map((s) => score(d, s, i).level));
+    const levels = r.k.segments.map((s) => scoreAt(d, s, i).level);
+    const now = levels.some((l) => l >= 0) ? Math.max(...levels) : UNKNOWN;
     const preHr = r.first - 2;
-    const sub = r.first < 0 ? 'No ice risk in this forecast'
+    const sub = r.first < 0 ? (r.missing ? 'No forecast data' : 'No ice risk in this forecast')
       : preHr <= d.windowStart ? `Treat now · ${Math.round(r.share * 100)}% ices at once`
         : `Treat by ${clock(d.hours[preHr])} · ${Math.round(r.share * 100)}% ices at once`;
     const name = `<span class="order">${n + 1}</span>${r.k.name}${r.k.bridge ? '<span class="tag">Bridge</span>' : ''}`;
@@ -418,7 +441,7 @@ function renderPlow(d, i) {
 function rowHTML(name, lvl, sub, end, key, more = '') {
   const roadKey = key || name;
   return `<li><button type="button" class="row" data-road="${encodeURIComponent(roadKey)}" aria-current="${state.road === roadKey}">
-    <span class="dot" style="background:${COLORS[lvl]}" aria-hidden="true"></span>
+    <span class="dot" style="background:${lvlColor(lvl)}" aria-hidden="true"></span>
     <span><span class="row-name">${name}</span><span class="row-sub">${sub}</span></span>
     <span class="row-end">${end}</span></button>${more}</li>`;
 }
@@ -430,10 +453,15 @@ function buildBars() {
   let html = '';
   for (let h = d.windowStart; h <= d.windowEnd; h++) {
     const m = [0, 0, 0];
-    let lv = 0;
-    for (const s of segs) { const l = score(d, s, h).level; m[l] += s.miles; lv = Math.max(lv, l); }
-    const height = 18 + 82 * Math.min(1, (m[HIGH] + 0.45 * m[ELEVATED]) / total);
-    html += `<i style="height:${height}%;background:${COLORS[lv]}"></i>`;
+    let lv = 0; let known = false;
+    for (const s of segs) {
+      const l = score(d, s, h).level;
+      if (l < 0) continue;
+      known = true; m[l] += s.miles; lv = Math.max(lv, l);
+    }
+    const barLv = known ? lv : UNKNOWN;
+    const height = known ? 18 + 82 * Math.min(1, (m[HIGH] + 0.45 * m[ELEVATED]) / total) : 18;
+    html += `<i style="height:${height}%;background:${lvlColor(barLv)}"></i>`;
   }
   $('#bars').innerHTML = html;
   const span = d.windowEnd - d.windowStart;
@@ -954,8 +982,8 @@ function obFrame(t) {
   $('#ob-time').textContent = `${clockAt(t)}, 2022`;
   const lvl = Math.max(...drawnSegs.map((s) => score(d, s, h).level));
   const st = $('#ob-state');
-  st.style.setProperty('--c', COLORS[lvl]);
-  st.lastElementChild.textContent = LEVEL_WORDS[lvl];
+  st.style.setProperty('--c', lvlColor(lvl));
+  st.lastElementChild.textContent = lvlShort(lvl);
   paintAt(t);
 }
 function obRun() {
@@ -1069,7 +1097,7 @@ function showChapter(k) {
     }).join('');
     // Color each piece of road for when this car reaches it.
     cancelAnimationFrame(tweenRaf);
-    shown = drawnSegs.map((s) => COLORS[score(d, s, z + story.depart).level]);
+    shown = drawnSegs.map((s) => lvlColor(score(d, s, z + story.depart).level));
     mapView.paint(shown, null);
   } else {
     mapView.carAt(null);
@@ -1127,7 +1155,7 @@ function storyRender() {
   const cc = air[h] + (air[Math.min(h + 1, air.length - 1)] - air[h]) * f;
   $('#story-temp').textContent = `${Math.round(cc * 9 / 5 + 32)}°F`;
   $('#story-time').textContent = `${clockAt(t)}, 2022`;
-  $('#story-state').style.setProperty('--c', COLORS[lvl]);
+  $('#story-state').style.setProperty('--c', lvlColor(lvl));
   $('#story-state').lastElementChild.textContent = label;
   state.hour = Math.min(d.windowEnd, Math.round(t));
   [...$('#story-bars').children].forEach((b, k) => {

@@ -91,7 +91,7 @@ export async function detectBridges(segments) {
     // Skip Overpass query on huge multi-state bounding boxes to keep responses fast and polite.
     if (sMax - sMin > 1.5 || wMax - wMin > 1.5) return hits;
     const q = `[out:json][timeout:6];way["bridge"="yes"]["highway"](${(sMin - pad).toFixed(4)},${(wMin - pad).toFixed(4)},${(sMax + pad).toFixed(4)},${(wMax + pad).toFixed(4)});out tags center 120;`;
-    const endpoints = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+    const endpoints = ['https://overpass-api.de/api/interpreter'];
     for (const base of endpoints) {
       try {
         const ctrl = new AbortController();

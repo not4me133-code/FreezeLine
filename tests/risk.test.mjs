@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scoreHour, HIGH, ELEVATED, LOW } from '../js/risk.js';
+import { scoreHour, HIGH, ELEVATED, LOW, UNKNOWN, milesByLevel } from '../js/risk.js';
 
 const point = (o) => ({ air: [], soil: [], dew: [], precip: [], code: [], ...o });
 
@@ -72,4 +72,12 @@ test('names what fell, not the sky at this hour: snow that just stopped is still
   const r = scoreHour(p, 5);
   assert.equal(r.level, HIGH);
   assert.equal(r.short, 'Snow on frozen road');
+});
+
+test('missing air or soil data returns UNKNOWN, never LOW', () => {
+  const r1 = scoreHour(point({ air: [null], soil: [-2], dew: [-4], precip: [0], code: [0] }), 0);
+  const r2 = scoreHour(point({ air: [-2], soil: [null], dew: [-4], precip: [0], code: [0] }), 0);
+  assert.equal(r1.level, UNKNOWN);
+  assert.equal(r2.level, UNKNOWN);
+  assert.deepEqual(milesByLevel([{ miles: 3 }, { miles: 2 }], [r1, { level: HIGH }]), [0, 0, 2]);
 });

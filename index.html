@@ -168,7 +168,7 @@
 
   <dialog id="about" class="about">
     <h2>How FreezeLine works</h2>
-    <p>Your route is split into short pieces. Each piece gets the hourly forecast for its spot: air temperature, ground-surface temperature, rain or snow, dew point and weather type. The road surface is estimated as the colder of the air and the ground.</p>
+    <p>Your route is split into short pieces. Each piece gets the hourly forecast for its spot: air temperature, ground-surface temperature, rain or snow, dew point and weather type. The road surface is estimated as the colder of the air and the ground. Open-Meteo blends regional air forecasts (such as ~3 km US HRRR) with global ground-surface (0 cm) temperatures (such as ICON), which model natural soil rather than asphalt or bridge decks.</p>
     <ul>
       <li><b class="t2">Ice likely</b> freezing rain or drizzle; or a frozen road with fresh rain or snow in the last 3 hours; or a flash freeze (wet roads, then the air drops below 32°F / 0°C within 6 hours).</li>
       <li><b class="t1">Watch for ice</b> wet roads between 28 and 36°F (−2 to +2°C) in the last 12 hours; or a frozen road with rain or snow in the last 24 hours, because snow and ice stay after it stops and melt refreezes at night; or frost, when damp air meets a frozen road.</li>
@@ -178,9 +178,9 @@
     <h3 id="safety">Use your own judgment</h3>
     <p>FreezeLine estimates ice risk from weather forecasts. Forecasts can be wrong, and ice can form where none was predicted. Always drive for the conditions you see, and follow official warnings and road closures. It is not an emergency service: in an emergency, call 911.</p>
     <h3 id="privacy">Your privacy</h3>
-    <p>No account and no tracking. Your theme and your last trip are saved only on this device. To get your forecast, the places and route you check are sent to the free services that power the app (Esri place search, Open-Meteo, OSRM and OpenStreetMap), which see them the way any website sees a visit. FreezeLine has no server of its own and keeps nothing.</p>
+    <p>No account and no tracking. Your theme and your last trip are saved only on this device. To get your forecast, the places and route you check are sent to the free services that power the app (Esri place search, Open-Meteo, OSRM, OpenStreetMap Overpass for bridge detection, and the US National Weather Service API for active winter alerts), which see them the way any website sees a visit. FreezeLine has no server of its own and keeps nothing.</p>
     <p><button type="button" class="text-btn forget" id="forget">Forget my saved trip</button></p>
-    <p>Data: Open-Meteo (CC BY 4.0), routes from OSRM and OpenStreetMap contributors, place search from Esri, with Open-Meteo and Nominatim (OpenStreetMap) as backup, map from OpenFreeMap and OpenMapTiles.</p>
+    <p>Data: Open-Meteo (CC BY 4.0), US National Weather Service (api.weather.gov), routes from OSRM and OpenStreetMap contributors, bridge lookups via Overpass API, place search from Esri, with Open-Meteo and Nominatim (OpenStreetMap) as backup, map from OpenFreeMap and OpenMapTiles.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
 

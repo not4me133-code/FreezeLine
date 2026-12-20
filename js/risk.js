@@ -2,8 +2,10 @@
 // Sources: FHWA Anti-Icing Manual (FHWA-RD-95-202): pavement temperature lags air temperature;
 // Vaisala "Transportation and Moisture": frost/black ice forms when the surface drops below the dew point;
 // Alaska DOT/AUTC: -2 to +2 C is the frost and black-ice window.
-// Model "surface" temperature = min(air at 2 m, ground at 0 cm). It is an estimate, not a pavement sensor.
+// Model "surface" temperature = min(air at 2 m, ground at 0 cm). Open-Meteo blends regional air (e.g. HRRR)
+// with global soil_temperature_0cm (e.g. ICON), which models natural soil — not asphalt or bridge decks.
 
+export const UNKNOWN = -1;
 export const LOW = 0;
 export const ELEVATED = 1;
 export const HIGH = 2;
@@ -27,7 +29,7 @@ const sumBack = (arr, i, hours) => {
 export function scoreHour(p, i) {
   const air = p.air[i];
   const soil = p.soil[i];
-  if (air == null || soil == null) return { level: LOW, reason: 'No forecast for this hour', short: 'No data', surface: null };
+  if (air == null || soil == null) return { level: UNKNOWN, reason: 'No forecast for this hour', short: 'No data', surface: null };
   const surface = Math.min(air, soil);
   const code = p.code[i];
   const wet3 = sumBack(p.precip, i, 3) >= WET;
@@ -71,7 +73,7 @@ export function scoreSegments(segments, points, i) {
 /** Miles at each level for a scored route. */
 export function milesByLevel(segments, scores) {
   const m = [0, 0, 0];
-  segments.forEach((s, k) => { m[scores[k].level] += s.miles; });
+  segments.forEach((s, k) => { if (scores[k].level >= 0) m[scores[k].level] += s.miles; });
   return m;
 }
 

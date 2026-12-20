@@ -42,7 +42,7 @@ button { cursor: pointer; }
 .ico { width: 20px; height: 20px; flex: none; }
 .num, .when, .ticks, .row-sub, .verdict-sub, .row-end { font-variant-numeric: tabular-nums; }
 /* Text versions of the risk colors, darkened to pass 4.5:1 on white. */
-.t0 { color: #137333; } .t1 { color: #a35200; } .t2 { color: #c5221f; }
+.t0 { color: #137333; } .t1 { color: #a35200; } .t2 { color: #c5221f; } .t-na { color: var(--muted); }
 ::selection { background: #d2e3fc; color: var(--ink); }
 input { caret-color: var(--blue); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

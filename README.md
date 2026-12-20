@@ -13,7 +13,7 @@ Icy pavement alone is linked to **151,944 crashes, 38,770 injuries, and 559 deat
 
 ## How the risk is scored
 
-Road surface temperature is estimated as the colder of the air and ground temperature from the weather model.
+Road surface temperature is estimated as the colder of the air and ground temperature from the weather model (Open-Meteo blends regional air forecasts like ~3 km US HRRR with global `soil_temperature_0cm` like ICON, which models natural soil — not asphalt or bridge decks). Missing forecast hours show gray **No data**, never green **Low ice risk**.
 
 | Level | When |
 |---|---|
@@ -32,7 +32,7 @@ FreezeLine is a forecast estimate, not a road sensor. Always check your state 51
 | Hourly forecasts, archived forecasts | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | Driving routes and road names | [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) data |
 | Place search | [Esri World Geocoding](https://developers.arcgis.com/rest/geocode/) suggest (towns, addresses, landmarks and businesses as you type, no key); backup: [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) and [Nominatim](https://nominatim.org/) / OpenStreetMap |
-| Bridge detection | Road-name matching (`isBridgeName`) enriched asynchronously via OSM Overpass (`way["bridge"="yes"]["highway"]`) |
+| Bridge detection | Road-name matching (`isBridgeName`) enriched asynchronously via OSM Overpass (`overpass-api.de`, `way["bridge"="yes"]["highway"]`) |
 | Active winter alerts (US) | [NWS API](https://api.weather.gov/alerts/active) (free, no key) |
 | Map | [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/), drawn with [MapLibre GL JS](https://maplibre.org/) |
 | Font | Public Sans (SIL Open Font License, see `css/OFL.txt`) |
