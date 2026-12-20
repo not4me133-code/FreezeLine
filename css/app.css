@@ -123,6 +123,8 @@ input { caret-color: var(--blue); }
 .status:empty { display: none; }
 .status.err { color: var(--l2); }
 .status a { color: var(--blue); }
+.trip-replay { min-height: 40px; font-size: 14px; }
+body:not(:has(.sheet[data-mode="empty"])) .trip-replay { display: none; }
 
 /* View switch: one segmented control, the thumb slides to the picked view */
 .chips {
@@ -304,6 +306,10 @@ input { caret-color: var(--blue); }
 .about p { margin: 0 0 12px; }
 .about ul { padding-left: 18px; margin: 0 0 12px; }
 .about li { margin-bottom: 8px; }
+
+/* When there is no route yet, hide the view switch; while the search form is open, hide the duplicate empty card */
+body:has(.sheet[data-mode="empty"]) .chips,
+body:has(#trip:not([hidden])) .sheet[data-mode="empty"] { display: none; }
 
 /* Phones: while the search form is open, hide the view switch and map buttons so nothing crowds it */
 @media (max-width: 899px) {

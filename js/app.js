@@ -620,6 +620,7 @@ $('#mode-btn').addEventListener('click', () => {
 $('#reco-btn').addEventListener('click', () => { stop(); setHour(+$('#reco-btn').dataset.jump); });
 $('#empty-search').addEventListener('click', openTrip);
 $('#empty-replay').addEventListener('click', () => startStory());
+$('#trip-replay').addEventListener('click', () => startStory());
 function setSource(src) {
   state.source = src; state.road = null; state.ranked = null;
   refresh();
