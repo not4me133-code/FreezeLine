@@ -184,6 +184,12 @@ input { caret-color: var(--blue); }
 .mode-btn { margin-left: auto; height: 40px; border: 0; border-radius: var(--r-sm); background: none; color: var(--blue); font-size: 13px; font-weight: 650; padding: 0 10px; white-space: nowrap; }
 .mode-btn:hover { background: var(--soft); }
 .mode-btn:empty { display: none; }
+.nws-alert {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin: 0 0 10px;
+  border-radius: var(--r-md); font-size: 13px; line-height: 1.35;
+  background: color-mix(in srgb, var(--l1) 13%, var(--surface)); color: var(--ink);
+}
+.nws-alert .ico { width: 16px; height: 16px; color: var(--l1); flex: none; }
 
 /* The answer */
 .verdict { display: grid; grid-template-columns: 48px 1fr; gap: 3px 14px; align-items: center; }

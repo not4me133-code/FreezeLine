@@ -1,4 +1,4 @@
-// Route geometry helpers. Shared by the browser app and the bake script (no DOM use).
+// Route geometry helpers (no DOM use).
 
 const R_MI = 3958.8;
 
@@ -63,3 +63,6 @@ export function chunkRoute(coords, steps, count) {
 
 // Round a point to the weather grid we query (~1 km), so nearby segments share one forecast.
 export const gridKey = ([lat, lon]) => `${lat.toFixed(2)},${lon.toFixed(2)}`;
+
+// Match named bridge corridors immediately without waiting on network lookups.
+export const isBridgeName = (name) => /\b(bridge|overpass|viaduct|causeway|skyway|river\s+xing)\b/i.test(name || '');

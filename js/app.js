@@ -1,5 +1,6 @@
 import { scoreHour, HIGH, ELEVATED, cToF } from './risk.js';
-import { suggest, searchAddress, locate, route, forecast, reverse } from './live.js';
+import { suggest, searchAddress, locate, route, forecast, reverse, detectBridges, fetchNwsAlerts } from './live.js';
+import { isBridgeName } from './geo.js';
 import { createMap } from './map.js';
 
 const $ = (s) => document.querySelector(s);
@@ -128,10 +129,12 @@ function corridors(d) {
   if (d.corridors) return d.corridors;
   const byRoad = new Map();
   for (const s of d.route.segments) {
-    if (!byRoad.has(s.road)) byRoad.set(s.road, { id: s.road, name: s.road, segments: [] });
-    byRoad.get(s.road).segments.push(s);
+    if (!byRoad.has(s.road)) byRoad.set(s.road, { id: s.road, name: s.road, bridge: false, segments: [] });
+    const k = byRoad.get(s.road);
+    if (s.bridge || isBridgeName(s.road)) k.bridge = true;
+    k.segments.push(s);
   }
-  return [...byRoad.values()].filter((k) => k.segments.reduce((a, s) => a + s.miles, 0) >= 0.3);
+  return [...byRoad.values()].filter((k) => k.bridge || k.segments.reduce((a, s) => a + s.miles, 0) >= 0.3);
 }
 const activeSegments = (d) => (state.view === 'commute' ? d.route.segments : corridors(d).flatMap((k) => k.segments));
 
@@ -383,9 +386,19 @@ function renderPlow(d, i) {
   const top = icing[0];
   if (top) {
     const pre = Math.max(d.windowStart, top.first - 2);
-    setVerdict(HIGH, `Treat ${top.k.name} first`,
-      `Ice likely there at <b>${clock(d.hours[top.first])}</b>${top.k.bridge ? '. It’s a bridge, and bridges freeze first' : ''}.`, 'i-plow');
-    setReco('warn', `Pre-treat it <b>by ${clock(d.hours[pre])}</b>`, pre);
+    if (top.first <= d.windowStart) {
+      setVerdict(HIGH, `Treat ${top.k.name} now`,
+        `Ice risk is already active${top.k.bridge ? '. It’s a bridge, and bridges freeze first' : ''}.`, 'i-plow');
+      setReco('bad', 'Ice risk started. Dispatch treatment now.', d.windowStart);
+    } else if (pre <= d.windowStart) {
+      setVerdict(HIGH, `Treat ${top.k.name} first`,
+        `Ice likely there at <b>${clock(d.hours[top.first])}</b>${top.k.bridge ? '. It’s a bridge, and bridges freeze first' : ''}.`, 'i-plow');
+      setReco('warn', `Pre-treat window is open now (ice at <b>${clock(d.hours[top.first])}</b>).`, d.windowStart);
+    } else {
+      setVerdict(HIGH, `Treat ${top.k.name} first`,
+        `Ice likely there at <b>${clock(d.hours[top.first])}</b>${top.k.bridge ? '. It’s a bridge, and bridges freeze first' : ''}.`, 'i-plow');
+      setReco('warn', `Pre-treat it <b>by ${clock(d.hours[pre])}</b>`, pre);
+    }
   } else {
     setVerdict(0, 'No roads reach ice risk', 'Forecasts update every hour. Check back tonight.', 'i-plow');
     setReco(null, '');
@@ -393,8 +406,10 @@ function renderPlow(d, i) {
   $('#list-title').innerHTML = `Treatment order · ${icing.length} of ${ranked.length} roads ice over`;
   $('#rows').innerHTML = ranked.map((r, n) => {
     const now = Math.max(...r.k.segments.map((s) => score(d, s, i).level));
+    const preHr = r.first - 2;
     const sub = r.first < 0 ? 'No ice risk in this forecast'
-      : `Treat by ${clock(d.hours[Math.max(d.windowStart, r.first - 2)])} · ${Math.round(r.share * 100)}% ices at once`;
+      : preHr <= d.windowStart ? `Treat now · ${Math.round(r.share * 100)}% ices at once`
+        : `Treat by ${clock(d.hours[preHr])} · ${Math.round(r.share * 100)}% ices at once`;
     const name = `<span class="order">${n + 1}</span>${r.k.name}${r.k.bridge ? '<span class="tag">Bridge</span>' : ''}`;
     return rowHTML(name, now, sub, r.first < 0 ? '–' : `Ice ${clock(d.hours[r.first])}`, r.k.segments[0].road);
   }).join('');
@@ -776,19 +791,45 @@ document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.field'
 const STALE_MS = 30 * 60 * 1000;
 const place = (p) => ({ lat: +p.lat, lon: +p.lon, label: p.label });
 const windowOf = (w) => ({ hours: w.hours, points: w.points, windowStart: w.nowIndex, windowEnd: Math.min(w.hours.length - 1, w.nowIndex + 35) });
+function renderNwsAlert() {
+  const el = $('#nws-alert');
+  if (!el) return;
+  const list = state.source === 'live' ? (state.live?.nwsAlerts || []) : [];
+  if (!list.length) { el.hidden = true; return; }
+  const first = list[0];
+  const extra = list.length > 1 ? ` (+${list.length - 1} more)` : '';
+  el.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg><span><b>NWS:</b> ${esc(first.event)}${extra}</span>`;
+  el.hidden = false;
+  syncSheetHeight();
+}
+
 async function loadTrip(a, b, onStep) {
   onStep?.('Finding the route…');
   const r = await route(a, b);
   onStep?.('Checking the hourly forecast along the way…');
   const w = await forecast(r.segments);
-  state.live = {
+  const segs = r.segments.map((s) => ({ ...s, bridge: isBridgeName(s.road) }));
+  const live = {
     ...windowOf(w),
-    route: addArrivalOffsets({ from: a.label.split(',')[0], to: b.label.split(',')[0], miles: r.miles, minutes: r.minutes, segments: r.segments }),
+    nwsAlerts: [],
+    route: addArrivalOffsets({ from: a.label.split(',')[0], to: b.label.split(',')[0], miles: r.miles, minutes: r.minutes, segments: segs }),
     fetched: Date.now(),
   };
+  state.live = live;
   state.hour = w.nowIndex;
   // Remembered on this device only, so a reload shows your drive (with fresh weather) instead of the demo.
   try { localStorage.setItem('fl:trip', JSON.stringify({ a: place(a), b: place(b) })); } catch {}
+  detectBridges(segs).then((bridgeSet) => {
+    if (state.live !== live || !bridgeSet.size) return;
+    let changed = false;
+    bridgeSet.forEach((idx) => { if (segs[idx] && !segs[idx].bridge) { segs[idx].bridge = true; changed = true; } });
+    if (changed) { state.ranked = null; if (state.source === 'live' && state.view === 'plow') { draw(); render(); } }
+  }).catch(() => {});
+  fetchNwsAlerts(segs).then((alerts) => {
+    if (state.live !== live) return;
+    live.nwsAlerts = alerts;
+    renderNwsAlert();
+  }).catch(() => {});
 }
 let updating = false;
 const isStale = (L) => Date.now() - L.fetched > STALE_MS || new Date().getHours() !== new Date(L.fetched).getHours();
@@ -808,6 +849,11 @@ async function updateLive() {
       refresh({ quiet: true });
     }
   } catch { L.failed = true; } finally { updating = false; showFresh(); }
+  fetchNwsAlerts(L.route.segments).then((alerts) => {
+    if (state.live !== L) return;
+    L.nwsAlerts = alerts;
+    renderNwsAlert();
+  }).catch(() => {});
 }
 function ago(ms) {
   const m = Math.floor((Date.now() - ms) / 60000);
@@ -1115,6 +1161,7 @@ function refresh({ quiet = false } = {}) {
   stop();
   const d = ds();
   note();
+  renderNwsAlert();
   $('#empty').hidden = !!d;
   if (!d) { sheet.dataset.mode = 'empty'; setSheet(false); drawnSegs = []; drawnKey = ''; mapView.setRoute([], false); return; }
   if (sheet.dataset.mode === 'empty') delete sheet.dataset.mode;

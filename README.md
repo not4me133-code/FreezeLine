@@ -2,17 +2,14 @@
 
 **Will your drive ice over?** FreezeLine shows, hour by hour, where your route is likely to ice and when to leave to beat it. A second view gives plow and salt crews a treatment order: which roads ice first, and when to pre-treat them.
 
-Built for **Hackstead: Winterfest 2026** (theme: Winter Emergency Services).
-
 ## Why
 
-Snowy, slushy and icy pavement is linked to about 1,300 deaths and 116,800 injuries on US roads every year ([FHWA](https://ops.fhwa.dot.gov/weather/weather_events/snow_ice.htm)). Map apps tell you about traffic, but not that the road ahead is about to flash-freeze.
+Icy pavement alone is linked to **151,944 crashes, 38,770 injuries, and 559 deaths** every year on US roads, alongside **210,341 snow/sleet crashes and 739 deaths** ([FHWA](https://ops.fhwa.dot.gov/weather/weather_events/snow_ice.htm)). Map apps tell you about traffic, not that the road ahead is about to flash-freeze.
 
 ## What it does
 
 - **Drivers:** type where you're going. FreezeLine splits the route into short pieces, pulls the hourly forecast for each one, and colors the route green, orange or red. Drag the *Leave at* bars to see how the risk changes with your departure time.
 - **Plow crews:** major roads ranked by the hour they're first likely to ice, with a pre-treat-by time. Bridges come first when times tie, because bridge decks freeze before the roads around them.
-- **Storm replay:** the real Buffalo flash freeze of Dec 23, 2022, using archived forecasts. The route turns red at 8 to 9 AM, when rain turned to ice.
 
 ## How the risk is scored
 
@@ -35,6 +32,8 @@ FreezeLine is a forecast estimate, not a road sensor. Always check your state 51
 | Hourly forecasts, archived forecasts | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | Driving routes and road names | [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) data |
 | Place search | [Esri World Geocoding](https://developers.arcgis.com/rest/geocode/) suggest (towns, addresses, landmarks and businesses as you type, no key); backup: [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) and [Nominatim](https://nominatim.org/) / OpenStreetMap |
+| Bridge detection | Road-name matching (`isBridgeName`) enriched asynchronously via OSM Overpass (`way["bridge"="yes"]["highway"]`) |
+| Active winter alerts (US) | [NWS API](https://api.weather.gov/alerts/active) (free, no key) |
 | Map | [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/), drawn with [MapLibre GL JS](https://maplibre.org/) |
 | Font | Public Sans (SIL Open Font License, see `css/OFL.txt`) |
 
@@ -43,30 +42,32 @@ FreezeLine is a forecast estimate, not a road sensor. Always check your state 51
 No build step. Any static server works.
 
 ```
-npm start        # http://localhost:5173
-npm test         # risk-rule tests, including the Buffalo replay
-npm run bake     # re-download the Buffalo 2022 replay data
+npm start                   # http://localhost:5173
+npm test                    # risk-rule tests
+node scripts/backtest.mjs   # historical Central NJ storm backtest (Open-Meteo ERA5)
 ```
 
-Demo links: `?hour=9` jumps to 9 AM on Dec 23, 2022; `?view=plow` opens the plow view.
+Links: `?view=plow` opens the plow view; `?welcome=1` replays onboarding; `?hour=N` opens the 2022 Buffalo storm replay at hour `N`.
 
 ## Project layout
 
 ```
-index.html            app shell
-css/app.css           styles (mobile-first, bottom sheet; side panel on wide screens)
-js/app.js             UI, sheet, time bars, live search
-js/map.js             MapLibre map and route drawing
-js/risk.js            ice-risk rules
-js/live.js            address search, routing, live forecast
-js/geo.js             route splitting (shared with the bake script)
-scripts/bake-buffalo.mjs   builds data/buffalo-2022.json
-tests/risk.test.mjs   tests
+index.html               app shell
+css/app.css              styles (mobile-first, bottom sheet; side panel on wide screens)
+js/app.js                UI, onboarding, Storm Story, sheet, time bars, live search
+js/map.js                MapLibre map and route drawing
+js/risk.js               ice-risk rules
+js/live.js               address search, routing, live forecast, bridges, NWS alerts
+js/geo.js                route splitting & bridge-name check
+data/buffalo-2022.json   Dec 23, 2022 Buffalo storm replay data
+scripts/bake-buffalo.mjs regenerates the Buffalo replay data
+scripts/backtest.mjs     historical Central NJ storm backtest
+tests/risk.test.mjs      tests
 ```
 
 ## Built with AI
 
-This project was built with Claude Code (an AI coding assistant). See the Devpost description for what the team did and what the AI did.
+This project was built with Claude Code and Antigravity (AI coding assistants). See the submission documentation for what the team designed, validated, and tested.
 
 ## License
 
