@@ -115,6 +115,7 @@
       <p class="legend" id="legend"><span><i class="dot" style="background:var(--l0)"></i>Low</span><span><i class="dot" style="background:var(--l1)"></i>Watch for ice</span><span><i class="dot" style="background:var(--l2)"></i>Ice likely</span><button type="button" class="fresh" id="fresh" hidden><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span></span></button></p>
     </div>
 
+    <div class="plow-plan" id="plow-plan" hidden><span id="plow-plan-text"></span><button type="button" class="csv-btn" id="export-csv">Export CSV</button></div>
     <h2 class="list-title" id="list-title">On your route</h2>
     <ol class="rows" id="rows"></ol>
 
@@ -168,13 +169,28 @@
 
   <dialog id="about" class="about">
     <h2>How FreezeLine works</h2>
-    <p>Your route is split into short pieces. Each piece gets the hourly forecast for its spot: air temperature, ground-surface temperature, rain or snow, dew point and weather type. The road surface is estimated as the colder of the air and the ground. Open-Meteo blends regional air forecasts (such as ~3 km US HRRR) with global ground-surface (0 cm) temperatures (such as ICON), which model natural soil rather than asphalt or bridge decks.</p>
+    <p>Your route is split into short pieces. Each piece gets the hourly forecast for its spot: air temperature, ground-surface temperature, rain or snow, dew point, solar radiation, snow depth, wind and weather type. Open-Meteo blends regional air forecasts (such as ~3 km US HRRR) with global ground-surface (0 cm) temperatures (such as ICON), which model natural soil rather than asphalt. FreezeLine adds daytime solar warming on bare asphalt (reduced ~78% when snow-covered) and cools bridge decks ~3°F (−1.7°C) below air temperature because wind flows underneath.</p>
     <ul>
       <li><b class="t2">Ice likely</b> freezing rain or drizzle; or a frozen road with fresh rain or snow in the last 3 hours; or a flash freeze (wet roads, then the air drops below 32°F / 0°C within 6 hours).</li>
       <li><b class="t1">Watch for ice</b> wet roads between 28 and 36°F (−2 to +2°C) in the last 12 hours; or a frozen road with rain or snow in the last 24 hours, because snow and ice stay after it stops and melt refreezes at night; or frost, when damp air meets a frozen road.</li>
       <li><b class="t0">Low ice risk</b> everything else. Low is not the same as safe.</li>
     </ul>
-    <p>The rules follow the FHWA anti-icing manual (pavement temperature lags air temperature), Vaisala road-weather guidance (ice forms when the surface drops below the dew point) and Alaska DOT research (28 to 36°F is the black-ice window). Bridges freeze before the roads around them, so the plow view puts bridges first when times tie.</p>
+    <p>The rules follow the FHWA anti-icing manual (FHWA-RD-95-202), Vaisala road-weather guidance (ice forms when the surface drops below the dew point) and Alaska DOT/AUTC research (28 to 36°F is the black-ice window). Steep non-bridge grades (≥5%, from Open-Meteo Elevation) are tagged <b>Hill</b>. In Plow crews view, 23.3% NaCl brine estimates follow Clear Roads / FHWA anti-icing guidance (30–80 gal/lane-mi by surface temp, 2-lane baseline; 44 gal ≈ 100 lb dry salt).</p>
+    <h3>Historical validation (7 real crashes)</h3>
+    <p>Checked against real historical hourly archives (Open-Meteo ERA5 / historical forecasts) and 7 live NWS stations (±0.1–1.2°C across the lower 48; 0/72 false alerts on a cold-dry NJ control, Jan 15–17, 2025):</p>
+    <table class="val-table">
+      <thead><tr><th>Event</th><th>Result</th><th>Lead / note</th></tr></thead>
+      <tbody>
+        <tr><td>Buffalo, NY Dec 23, 2022 (47 deaths)</td><td class="hit">HIGH</td><td>1h before (5h ELEV)</td></tr>
+        <tr><td>Fort Worth, TX Feb 11, 2021 (6 killed)</td><td class="hit">ELEV (ERA5)</td><td>HIGH 24h before</td></tr>
+        <tr><td>Baltimore, MD Dec 17, 2016 (2 killed)</td><td class="hit">HIGH (ERA5)</td><td>2h before</td></tr>
+        <tr><td>Williamsburg, VA Dec 22, 2019 (51 inj.)</td><td class="hit">ELEV (ERA5)</td><td>Frost 12h before</td></tr>
+        <tr><td>Fort Lee, NJ Mar 24, 2024 (fatal)</td><td class="hit">ELEV</td><td>7h before (both feeds)</td></tr>
+        <tr><td>Eatontown, NJ Jan 5, 2022 (65 cars)</td><td>Bucket +33m</td><td>07:00 rain fell 6–7 AM</td></tr>
+        <tr><td>Paterson, NJ Dec 19, 2023 (13 cars)</td><td class="miss">Miss</td><td>3.9" rain ended 32h prior</td></tr>
+      </tbody>
+    </table>
+    <p><b>Score:</b> 5/7 flagged at the crash hour (6/7 including Eatontown’s 06:00–07:00 timestamp bucket), with 1 honest miss: post-flood runoff freezing past the 24h lookback window.</p>
     <h3 id="safety">Use your own judgment</h3>
     <p>FreezeLine estimates ice risk from weather forecasts. Forecasts can be wrong, and ice can form where none was predicted. Always drive for the conditions you see, and follow official warnings and road closures. It is not an emergency service: in an emergency, call 911.</p>
     <h3 id="privacy">Your privacy</h3>

@@ -13,15 +13,15 @@ Icy pavement alone is linked to **151,944 crashes, 38,770 injuries, and 559 deat
 
 ## How the risk is scored
 
-Road surface temperature is estimated as the colder of the air and ground temperature from the weather model (Open-Meteo blends regional air forecasts like ~3 km US HRRR with global `soil_temperature_0cm` like ICON, which models natural soil — not asphalt or bridge decks). Missing forecast hours show gray **No data**, never green **Low ice risk**.
+Road surface temperature adjusts Open-Meteo’s hourly forecast (regional air e.g. ~3 km US HRRR + global `soil_temperature_0cm` e.g. ICON, which models natural soil) for daytime **solar shortwave warming** on bare asphalt (muted ~78% when snow-covered) and **−3°F (−1.67°C) underside cooling on bridges**. Non-bridge grades ≥ 5% (Open-Meteo Elevation) are tagged **Hill**. Missing forecast hours show gray **No data**, never green **Low ice risk**. In Plow crews view, **23.3% NaCl brine** anti-icing estimates follow Clear Roads / FHWA rates (30–80 gal/lane-mi, 2-lane baseline; 44 gal ≈ 100 lb dry salt) with 1-click **Export CSV**.
 
 | Level | When |
 |---|---|
-| **Ice likely** | Freezing rain or drizzle; or a frozen surface with fresh moisture in the last 3 h; or a flash freeze (wet roads, then the air drops below 32°F within 6 h) |
-| **Watch for ice** | Wet roads between 28 and 36°F in the last 12 h; or frost (damp air over a frozen surface) |
+| **Ice likely** | Freezing rain or drizzle (even if soil data is missing); or a frozen surface with fresh moisture in the last 3 h; or a flash freeze (wet roads, then the air drops below 32°F within 6 h) |
+| **Watch for ice** | Wet roads between 28 and 36°F in the last 12 h; or a frozen road with rain or snow in the last 24 h (leftover snow/ice or refreeze); or frost (damp air over a frozen surface) |
 | **Low ice risk** | Everything else. Low is not the same as safe. |
 
-Sources for the rules: FHWA Anti-Icing Manual (FHWA-RD-95-202), Vaisala road-weather guidance on dew point and frost, Alaska DOT/AUTC black-ice research, FHWA bridge deck research (FHWA-RD-99-158).
+Sources for the rules: FHWA Anti-Icing Manual (FHWA-RD-95-202), Clear Roads material application guidance, Vaisala road-weather guidance on dew point and frost, Alaska DOT/AUTC black-ice research, and FHWA heated-bridge report (FHWA-RD-99-158, noting bridge decks cool earlier than ground roads).
 
 FreezeLine is a forecast estimate, not a road sensor. Always check your state 511 road report.
 
@@ -29,7 +29,7 @@ FreezeLine is a forecast estimate, not a road sensor. Always check your state 51
 
 | What | Source |
 |---|---|
-| Hourly forecasts, archived forecasts | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
+| Hourly forecasts, archived forecasts, elevation | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) — incl. `shortwave_radiation`, `snow_depth`, `wind_speed_10m` & Elevation API |
 | Driving routes and road names | [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) data |
 | Place search | [Esri World Geocoding](https://developers.arcgis.com/rest/geocode/) suggest (towns, addresses, landmarks and businesses as you type, no key); backup: [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) and [Nominatim](https://nominatim.org/) / OpenStreetMap |
 | Bridge detection | Road-name matching (`isBridgeName`) enriched asynchronously via OSM Overpass (`overpass-api.de`, `way["bridge"="yes"]["highway"]`) |

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scoreHour, HIGH, ELEVATED, LOW, UNKNOWN, milesByLevel } from '../js/risk.js';
+import { scoreHour, estimateSurface, treatmentEstimate, HIGH, ELEVATED, LOW, UNKNOWN, milesByLevel } from '../js/risk.js';
 
 const point = (o) => ({ air: [], soil: [], dew: [], precip: [], code: [], ...o });
 
@@ -80,4 +80,43 @@ test('missing air or soil data returns UNKNOWN, never LOW', () => {
   assert.equal(r1.level, UNKNOWN);
   assert.equal(r2.level, UNKNOWN);
   assert.deepEqual(milesByLevel([{ miles: 3 }, { miles: 2 }], [r1, { level: HIGH }]), [0, 0, 2]);
+});
+
+test('freezing rain code still returns HIGH even if soil data is null', () => {
+  const r = scoreHour(point({ air: [-1], soil: [null], dew: [-2], precip: [0.5], code: [66] }), 0);
+  assert.equal(r.level, HIGH);
+  assert.equal(r.short, 'Freezing rain');
+});
+
+test('sub-threshold snow hours summing to >= 0.1 mm still label snow, not rain', () => {
+  const p = point({ air: [-2, -2], soil: [-2, -2], dew: [-4, -4], precip: [0.05, 0.05], code: [71, 71] });
+  const r = scoreHour(p, 1);
+  assert.equal(r.level, HIGH);
+  assert.equal(r.short, 'Snow on frozen road');
+});
+
+test('solar warming warms bare asphalt more than snow-covered asphalt', () => {
+  const bare = estimateSurface(point({ air: [-1], soil: [-1], rad: [300], snowDepth: [0] }), 0);
+  const snowy = estimateSurface(point({ air: [-1], soil: [-1], rad: [300], snowDepth: [0.05] }), 0);
+  assert.ok(bare > snowy + 2, `bare=${bare} should be > snowy=${snowy} + 2C`);
+});
+
+test('bridge decks cool ~3°F below air temperature and turn icy sooner than warm ground', () => {
+  const p = point({ air: [1], soil: [4], dew: [0], precip: [0.5], code: [61] });
+  const road = scoreHour(p, 0, { bridge: false });
+  const bridge = scoreHour(p, 0, { bridge: true });
+  assert.equal(road.level, ELEVATED);
+  assert.equal(bridge.level, HIGH);
+  assert.ok(bridge.surface < 0, `bridge surface=${bridge.surface} should be below 0C`);
+});
+
+test('treatmentEstimate computes 23.3% brine vs reactive dry rock salt and <15F cutoff', () => {
+  const mild = treatmentEstimate(1, -1, { lanes: 2 }); // ~30.2F -> 30 gal/LM -> 60 gal
+  assert.equal(mild.brineGal, 60);
+  assert.equal(mild.brineSaltLb, 136);
+  assert.equal(mild.drySaltLb, 500);
+  assert.equal(mild.coldCutoff, false);
+  const bitter = treatmentEstimate(1, -12, { lanes: 2 }); // ~10.4F -> 80 gal/LM + cutoff
+  assert.equal(bitter.brineGal, 160);
+  assert.equal(bitter.coldCutoff, true);
 });

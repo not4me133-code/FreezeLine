@@ -41,7 +41,7 @@ export async function forecast(segments) {
   }
   const pts = [...keys.keys()].map((k) => k.split(',').map(Number));
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${pts.map((p) => p[0]).join(',')}&longitude=${pts.map((p) => p[1]).join(',')}`
-    + '&hourly=temperature_2m,soil_temperature_0cm,dew_point_2m,precipitation,weather_code&past_days=1&forecast_days=3&timezone=auto&timeformat=unixtime';
+    + '&hourly=temperature_2m,soil_temperature_0cm,dew_point_2m,precipitation,weather_code,shortwave_radiation,snow_depth,wind_speed_10m&past_days=1&forecast_days=3&timezone=auto&timeformat=unixtime';
   let w = await getJSON(url, 'Weather service');
   if (!Array.isArray(w)) w = [w];
   const base = w[0];
@@ -66,6 +66,9 @@ export async function forecast(segments) {
       dew: pick(p.hourly.dew_point_2m),
       precip: pick(p.hourly.precipitation),
       code: pick(p.hourly.weather_code),
+      rad: p.hourly.shortwave_radiation ? pick(p.hourly.shortwave_radiation) : null,
+      snowDepth: p.hourly.snow_depth ? pick(p.hourly.snow_depth) : null,
+      wind: p.hourly.wind_speed_10m ? pick(p.hourly.wind_speed_10m) : null,
     };
   };
   return { hours, nowIndex, tz, points: w.map(align) };
@@ -121,7 +124,30 @@ export async function detectBridges(segments) {
   return hits;
 }
 
-const WINTER_ALERT_RE = /\b(ice|freezing|winter|blizzard|snow squall|freeze|frost|cold weather|wind chill)\b/i;
+// Fetch segment elevations from Open-Meteo Elevation API and flag non-bridge steep grades (>= 5%).
+export async function fetchSteepGrades(segments) {
+  const steepMap = new Map();
+  if (segments.length < 2) return steepMap;
+  try {
+    const lats = segments.map((s) => s.mid[0].toFixed(4)).join(',');
+    const lons = segments.map((s) => s.mid[1].toFixed(4)).join(',');
+    const d = await getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`, 'Elevation service');
+    const elev = d.elevation;
+    if (!Array.isArray(elev) || elev.length !== segments.length) return steepMap;
+    for (let i = 1; i < segments.length; i++) {
+      // Skip bridges so river/canyon DEM drops beneath decks never trigger false steep-hill flags.
+      if (segments[i].bridge || segments[i - 1].bridge) continue;
+      if (elev[i] == null || elev[i - 1] == null) continue;
+      const distM = haversineMi(segments[i - 1].mid, segments[i].mid) * 1609.34;
+      if (distM < 150) continue;
+      const gradePct = Math.abs(elev[i] - elev[i - 1]) / distM * 100;
+      if (gradePct >= 5) steepMap.set(i, +gradePct.toFixed(1));
+    }
+  } catch { /* optional enrichment */ }
+  return steepMap;
+}
+
+const WINTER_ALERT_RE = /\b(ice storm|freezing rain|freezing drizzle|freezing fog|winter storm|winter weather|blizzard|snow squall|lake effect snow|wind chill|extreme cold|cold weather)\b/i;
 // Official NWS active alerts (US only, free, no API key). Fails silently outside US or on timeout.
 export async function fetchNwsAlerts(segments) {
   if (!segments.length) return [];

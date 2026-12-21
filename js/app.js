@@ -1,5 +1,5 @@
-import { scoreHour, HIGH, ELEVATED, UNKNOWN, cToF } from './risk.js';
-import { suggest, searchAddress, locate, route, forecast, reverse, detectBridges, fetchNwsAlerts } from './live.js';
+import { scoreHour, estimateSurface, treatmentEstimate, HIGH, ELEVATED, UNKNOWN, cToF } from './risk.js';
+import { suggest, searchAddress, locate, route, forecast, reverse, detectBridges, fetchSteepGrades, fetchNwsAlerts } from './live.js';
 import { isBridgeName } from './geo.js';
 import { createMap } from './map.js';
 
@@ -75,7 +75,7 @@ function roadFacts(d, seg, i, lvl) {
   const P = d.points[seg.point]; const last = d.hours.length - 1;
   const at = Math.min(i + (seg.off || 0), last);
   const lv = (h) => scoreHour(P, h).level;
-  const surf = (h) => Math.min(P.air[h], P.soil[h]);
+  const surf = (h) => estimateSurface(P, h, { bridge: !!seg.bridge });
   let wet = -1; // last hour with rain or snow, up to a day back
   for (let h = at; h >= Math.max(0, at - 24); h--) if ((P.precip[h] || 0) >= 0.1) { wet = h; break; }
   let wetStart = wet;
@@ -116,7 +116,7 @@ function detailHTML(d, seg, i, lvl) {
   return `<ol class="rd-plan${wide ? ' wide' : ''}">${ev.map(([, , cls, text], k) => `<li class="${cls}"><span class="rd-time">${labels[k]}</span><span class="rd-dot"></span><span>${text}</span></li>`).join('')}</ol>`;
 }
 // Drivers see each stretch at the hour they reach it; plow crews see the road at clock hour h (no travel offset).
-const scoreAt = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h, d.hours.length - 1));
+const scoreAt = (d, seg, h) => scoreHour(d.points[seg.point], Math.min(h, d.hours.length - 1), { bridge: !!seg.bridge });
 const score = (d, seg, h) => (state.view === 'plow' ? scoreAt(d, seg, h) : scoreAt(d, seg, h + (seg.off || 0)));
 function addArrivalOffsets(route) {
   for (const s of route.segments) s.off = Math.floor(((s.startMi / route.miles) * route.minutes) / 60);
@@ -137,12 +137,13 @@ function corridors(d) {
   if (d.corridors) return d.corridors;
   const byRoad = new Map();
   for (const s of d.route.segments) {
-    if (!byRoad.has(s.road)) byRoad.set(s.road, { id: s.road, name: s.road, bridge: false, segments: [] });
+    if (!byRoad.has(s.road)) byRoad.set(s.road, { id: s.road, name: s.road, bridge: false, steep: false, gradePct: 0, segments: [] });
     const k = byRoad.get(s.road);
     if (s.bridge || isBridgeName(s.road)) k.bridge = true;
+    if (s.steep) { k.steep = true; k.gradePct = Math.max(k.gradePct, s.gradePct || 0); }
     k.segments.push(s);
   }
-  return [...byRoad.values()].filter((k) => k.bridge || k.segments.reduce((a, s) => a + s.miles, 0) >= 0.3);
+  return [...byRoad.values()].filter((k) => k.bridge || k.steep || k.segments.reduce((a, s) => a + s.miles, 0) >= 0.3);
 }
 const activeSegments = (d) => (state.view === 'commute' ? d.route.segments : corridors(d).flatMap((k) => k.segments));
 
@@ -229,7 +230,7 @@ function render() {
 
   if (!state.playing) { paintTo(drawnSegs.map((s) => lvlColor(score(d, s, i).level))); placePlayhead(i, true); }
   [...$('#bars').children].forEach((b, k) => b.classList.toggle('on', k === i - d.windowStart));
-  if (state.view === 'commute') renderDrive(d, i); else renderPlow(d, i);
+  if (state.view === 'commute') { const pe = $('#plow-plan'); if (pe) pe.hidden = true; renderDrive(d, i); } else renderPlow(d, i);
   animateRows();
   syncSheetHeight();
 }
@@ -378,7 +379,8 @@ function renderDrive(d, i) {
       opened = true;
       more = `<div class="row-more">${detailHTML(d, segs[at], i, lvl)}</div>`;
     }
-    return rowHTML(run.name, lvl, sub, `<span class="${lvlCls(lvl)}">${lvlShort(lvl)}</span>`, null, more);
+    const tags = `${run.idx.some((k) => segs[k].bridge) || isBridgeName(run.name) ? '<span class="tag">Bridge</span>' : ''}${run.idx.some((k) => segs[k].steep) ? '<span class="tag hill">Hill</span>' : ''}`;
+    return rowHTML(`${run.name}${tags}`, lvl, sub, `<span class="${lvlCls(lvl)}">${lvlShort(lvl)}</span>`, run.name, more);
   }).join('');
 }
 
@@ -389,13 +391,45 @@ function rankCorridors(d) {
     for (let h = a; h <= b; h++) if (k.segments.some((s) => scoreAt(d, s, h).level === HIGH)) { first = h; break; }
     const len = k.segments.reduce((x, s) => x + s.miles, 0);
     const share = first < 0 ? 0 : k.segments.filter((s) => scoreAt(d, s, first).level === HIGH).reduce((x, s) => x + s.miles, 0) / len;
-    const why = first < 0 ? null : k.segments.map((s) => scoreAt(d, s, first)).find((r) => r.level === HIGH).reason;
+    const hit = first < 0 ? null : k.segments.map((s) => scoreAt(d, s, first)).find((r) => r.level === HIGH);
+    const why = hit ? hit.reason : null;
+    const tx = first < 0 ? null : treatmentEstimate(len, hit.surface);
     const missing = k.segments.every((s) => {
       for (let h = a; h <= b; h++) if (scoreAt(d, s, h).level >= 0) return false;
       return true;
     });
-    return { k, first, share, why, missing };
-  }).sort((x, y) => (x.first < 0) - (y.first < 0) || x.first - y.first || (y.k.bridge ? 1 : 0) - (x.k.bridge ? 1 : 0) || y.share - x.share);
+    return { k, len, first, share, why, surfC: hit ? hit.surface : null, tx, missing };
+  }).sort((x, y) => (x.first < 0) - (y.first < 0) || x.first - y.first || (y.k.bridge ? 1 : 0) - (x.k.bridge ? 1 : 0) || (y.k.steep ? 1 : 0) - (x.k.steep ? 1 : 0) || y.share - x.share);
+}
+
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function exportDispatchCsv() {
+  const d = ds();
+  if (!d) return;
+  const ranked = state.ranked || rankCorridors(d);
+  const header = ['Priority', 'Road', 'Feature', 'Miles', 'LaneMiles_2x', 'FirstIce', 'PreTreatBy', 'SurfaceF', 'BrineGal_23pct', 'BrineSaltLb', 'DrySaltLb_Reactive', 'Reason'];
+  const rows = ranked.map((r, n) => {
+    const feat = [r.k.bridge ? 'Bridge' : '', r.k.steep ? `Hill ${r.k.gradePct || 5}%+` : ''].filter(Boolean).join('; ') || 'Road';
+    const preHr = r.first < 0 ? '' : r.first - 2 <= d.windowStart ? 'Treat now' : clock(d.hours[r.first - 2]);
+    return [
+      n + 1, r.k.name, feat, r.len.toFixed(2), (r.len * 2).toFixed(2),
+      r.first < 0 ? 'None' : `${clock(d.hours[r.first])} ${day(d.hours[r.first])}`,
+      preHr, r.surfC == null ? '' : Math.round(cToF(r.surfC)),
+      r.tx ? r.tx.brineGal : 0, r.tx ? r.tx.brineSaltLb : 0, r.tx ? r.tx.drySaltLb : 0,
+      r.why || (r.missing ? 'No forecast data' : 'No ice risk'),
+    ].map(csvCell).join(',');
+  });
+  const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = `freezeline-dispatch-${d.hours[d.windowStart].slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function renderPlow(d, i) {
@@ -425,15 +459,29 @@ function renderPlow(d, i) {
     setVerdict(0, 'No roads reach ice risk', 'Forecasts update every hour. Check back tonight.', 'i-plow');
     setReco(null, '');
   }
+  const planEl = $('#plow-plan');
+  if (planEl) {
+    const totBrine = icing.reduce((a, r) => a + (r.tx?.brineGal || 0), 0);
+    const totBrineSalt = icing.reduce((a, r) => a + (r.tx?.brineSaltLb || 0), 0);
+    const totDry = icing.reduce((a, r) => a + (r.tx?.drySaltLb || 0), 0);
+    const pctSaved = totDry > 0 ? Math.round((1 - totBrineSalt / totDry) * 100) : 0;
+    const coldNote = icing.some((r) => r.tx?.coldCutoff) ? ' · <15°F blend rec.' : '';
+    $('#plow-plan-text').innerHTML = icing.length
+      ? `<b>${totBrine.toLocaleString()} gal</b> brine (${totBrineSalt.toLocaleString()} lb salt) vs ${totDry.toLocaleString()} lb dry · <b>${pctSaved}% less</b> · 2-lane est.${coldNote}`
+      : 'No treatment needed in this forecast · 2-lane Clear Roads baseline';
+    planEl.hidden = false;
+  }
   $('#list-title').innerHTML = `Treatment order · ${icing.length} of ${ranked.length} roads ice over`;
   $('#rows').innerHTML = ranked.map((r, n) => {
     const levels = r.k.segments.map((s) => scoreAt(d, s, i).level);
     const now = levels.some((l) => l >= 0) ? Math.max(...levels) : UNKNOWN;
     const preHr = r.first - 2;
+    const brine = r.tx ? ` · ${r.tx.brineGal.toLocaleString()} gal brine` : '';
     const sub = r.first < 0 ? (r.missing ? 'No forecast data' : 'No ice risk in this forecast')
-      : preHr <= d.windowStart ? `Treat now · ${Math.round(r.share * 100)}% ices at once`
-        : `Treat by ${clock(d.hours[preHr])} · ${Math.round(r.share * 100)}% ices at once`;
-    const name = `<span class="order">${n + 1}</span>${r.k.name}${r.k.bridge ? '<span class="tag">Bridge</span>' : ''}`;
+      : preHr <= d.windowStart ? `Treat now${brine}`
+        : `Treat by ${clock(d.hours[preHr])}${brine}`;
+    const tags = `${r.k.bridge ? '<span class="tag">Bridge</span>' : ''}${r.k.steep ? '<span class="tag hill">Hill</span>' : ''}`;
+    const name = `<span class="order">${n + 1}</span>${r.k.name}${tags}`;
     return rowHTML(name, now, sub, r.first < 0 ? '–' : `Ice ${clock(d.hours[r.first])}`, r.k.segments[0].road);
   }).join('');
 }
@@ -646,6 +694,7 @@ $('#mode-btn').addEventListener('click', () => {
   else if (act === 'change') openTrip();
 });
 $('#reco-btn').addEventListener('click', () => { stop(); setHour(+$('#reco-btn').dataset.jump); });
+$('#export-csv')?.addEventListener('click', exportDispatchCsv);
 $('#empty-search').addEventListener('click', openTrip);
 $('#empty-replay').addEventListener('click', () => startStory());
 $('#trip-replay').addEventListener('click', () => startStory());
@@ -852,7 +901,13 @@ async function loadTrip(a, b, onStep) {
     if (state.live !== live || !bridgeSet.size) return;
     let changed = false;
     bridgeSet.forEach((idx) => { if (segs[idx] && !segs[idx].bridge) { segs[idx].bridge = true; changed = true; } });
-    if (changed) { state.ranked = null; if (state.source === 'live' && state.view === 'plow') { draw(); render(); } }
+    if (changed) { state.ranked = null; if (state.source === 'live') { buildBars(); draw(); render(); } }
+  }).catch(() => {});
+  fetchSteepGrades(segs).then((steepMap) => {
+    if (state.live !== live || !steepMap.size) return;
+    steepMap.forEach((gradePct, idx) => { if (segs[idx]) { segs[idx].steep = true; segs[idx].gradePct = gradePct; } });
+    state.ranked = null;
+    if (state.source === 'live') render();
   }).catch(() => {});
   fetchNwsAlerts(segs).then((alerts) => {
     if (state.live !== live) return;
@@ -1239,7 +1294,7 @@ async function boot() {
   const seen = new Set();
   const named = d.corridors
     .filter((k) => k.miles >= 2)
-    .map((k) => ({ ...k, name: pretty(k.road || k.name) }))
+    .map((k) => ({ ...k, name: pretty(k.road || k.name), segments: k.segments.map((sg) => ({ ...sg, bridge: !!k.bridge })) }))
     .filter((k) => (seen.has(k.name) ? false : seen.add(k.name)));
   state.replay = {
     hours: d.meta.hours,

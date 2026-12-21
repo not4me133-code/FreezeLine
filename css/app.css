@@ -283,6 +283,27 @@ body:not(:has(.sheet[data-mode="empty"])) .trip-replay { display: none; }
 .order { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--soft); font-size: 11px; font-weight: 700; margin-right: 8px; vertical-align: 1px; font-variant-numeric: tabular-nums; }
 .row:hover .order { background: var(--surface); }
 .tag { display: inline-block; font-size: 12px; font-weight: 650; color: var(--blue); margin-left: 6px; }
+.tag.hill { color: var(--muted); }
+.plow-plan {
+  display: flex; align-items: center; gap: 10px; margin: 10px 0 -10px; padding: 9px 10px 9px 12px;
+  border-radius: var(--r-md); background: var(--soft); font-size: 13px; line-height: 1.35; color: var(--muted);
+}
+.plow-plan b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.plow-plan span { flex: 1; min-width: 0; }
+.csv-btn {
+  flex: none; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface);
+  color: var(--ink); font-size: 12.5px; font-weight: 650; white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .08), inset 0 0 0 1px var(--line);
+}
+.csv-btn:hover { background: var(--soft-2); }
+.val-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 12.5px; line-height: 1.35; }
+.val-table th, .val-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.val-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 650; }
+.val-table .hit { color: #137333; font-weight: 650; }
+.val-table .miss { color: #c5221f; font-weight: 650; }
+[data-theme="dark"] .val-table .hit { color: #81c995; }
+[data-theme="dark"] .val-table .miss { color: #f28b82; }
+[data-theme="dark"] .csv-btn { background: var(--soft-2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
 .list-title small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px; letter-spacing: 0; }
 /* The tapped road opens into one card: the row on top, this road's own forecast below. */
 .rows > li:has(.row-more) { margin: 0 -10px; padding: 0 10px 14px; border-radius: var(--r-md); background: var(--soft); }
